@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Modułowy Kalkulator Emerytalny i Podatkowy</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, push, set, remove, onValue, update }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+/* ===== KONFIGURACJA FIREBASE ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyBEtK6o8FZp77jirfXeHM-pnVtsMATr3-g",
+  authDomain: "monopoly-go-c374f.firebaseapp.com",
+  databaseURL: "https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "monopoly-go-c374f",
+  storageBucket: "monopoly-go-c374f.firebasestorage.app",
+  messagingSenderId: "742516847762",
+  appId: "1:742516847762:web:63310d925413276fe1624b"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+/* UWAGA: zmień ścieżkę, żeby nie mieszać z Twoim projektem Marvel */
+const DB_PATH = 'kalkulator_emerytalny_warianty';
+
+/* ===== STAN GLOBALNY ===== */
+window.variants = [];      // {id, user, name, state, summary}
+window.online = false;
+window.dataLoaded = false;
+
+/* ===== NASŁUCHIWANIE FIREBASE ===== */
+const listenRef = ref(db, DB_PATH);
+onValue(listenRef, snap => {
+  window.variants = [];
+  const val = snap.val();
+  if (val) {
+    Object.keys(val).forEach(k => {
+      const v = val[k];
+      window.variants.push({ ...v, id: k });
+    });
+  }
+  window.dataLoaded = true;
+  window.online = true;
+  setCloudStatus(true);
+  if (typeof refreshSavedList === 'function') refreshSavedList();
+  if (typeof refreshCompareList === 'function') refreshCompareList();
+}, err => {
+  console.error(err);
+  window.online = false;
+  setCloudStatus(false, err.message);
+});
+
+function setCloudStatus(ok, msg) {
+  const el = document.getElementById('cloudStatus');
+  if (!el) return;
+  if (ok) {
+    el.innerHTML = '☁️ <span style="color:#34d399">Połączono z chmurą · dane na żywo</span>';
+  } else {
+    el.innerHTML = '☁️ <span style="color:#f87171">Offline: ' + (msg || 'brak połączenia') + '</span>';
+  }
+}
+
+/* ===== API DLA UI ===== */
+window.cloudSaveVariant = async function(entry) {
+  if (!window.online) { alert('Brak połączenia z chmurą'); return false; }
+  try {
+    const existing = window.variants.find(v => v.user === entry.user && v.name === entry.name);
+    if (existing) {
+      await update(ref(db, DB_PATH + '/' + existing.id), entry);
+    } else {
+      await push(ref(db, DB_PATH), entry);
+    }
+    return true;
+  } catch (e) {
+    console.error(e);
+    alert('Błąd zapisu: ' + e.message);
+    return false;
+  }
+};
+
+window.cloudDeleteVariant = async function(id) {
+  if (!window.online) { alert('Brak połączenia z chmurą'); return; }
+  try {
+    await remove(ref(db, DB_PATH + '/' + id));
+  } catch (e) {
+    alert('Błąd usuwania: ' + e.message);
+  }
+};
+
+window.cloudLoadVariant = function(id) {
+  return window.variants.find(v => v.id === id) || null;
+};
+</script>
+<style>
+:root{
+  --bg:#0b1120; --card:#151f32; --card-active:#1b2842; --border:#2a3954;
+  --text:#f1f5f9; --muted:#94a3b8; --blue:#3b82f6; --green:#10b981;
+  --amber:#f59e0b; --red:#ef4444; --purple:#a855f7;
+}
+*{box-sizing:border-box;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+body{background:var(--bg);color:var(--text);margin:0;padding:18px;line-height:1.45}
+.container{max-width:1500px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
+  border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:18px;gap:12px}
+header h1{margin:0;font-size:1.5rem}
+header p{margin:4px 0 0;color:var(--muted);font-size:.88rem}
+#cloudStatus{font-size:.85rem}
+
+.tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.tab-btn{background:var(--card);border:1px solid var(--border);color:var(--text);
+  padding:10px 18px;border-radius:8px;cursor:pointer;font-weight:600;font-size:.88rem;transition:.2s}
+.tab-btn:hover{border-color:var(--blue)}
+.tab-btn.active{background:var(--blue);border-color:var(--blue);color:#fff}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+.layout{display:grid;grid-template-columns:490px 1fr;gap:22px;align-items:start}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}}
+
+.section-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px}
+.section-title{margin:0 0 12px;font-size:1.02rem;color:var(--green);
+  display:flex;justify-content:space-between;align-items:center;
+  border-bottom:1px solid var(--border);padding-bottom:8px}
+
+.inst-card{background:#0f172a;border:1px solid var(--border);border-radius:10px;
+  padding:12px 14px;margin-bottom:12px;transition:.2s}
+.inst-card.checked{background:var(--card-active);border-color:var(--blue);
+  box-shadow:0 0 0 1px rgba(59,130,246,.3)}
+.inst-header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.inst-header label{display:flex;align-items:center;gap:10px;font-weight:700;font-size:.94rem;cursor:pointer;color:#fff}
+.inst-header input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue);cursor:pointer}
+.tag{font-size:.7rem;padding:2px 7px;border-radius:5px;font-weight:700;white-space:nowrap}
+.tag-ike{background:rgba(59,130,246,.2);color:#60a5fa;border:1px solid #3b82f6}
+.tag-oki100{background:rgba(16,185,129,.2);color:#34d399;border:1px solid #10b981}
+.tag-oki25{background:rgba(245,158,11,.2);color:#fbbf24;border:1px solid #f59e0b}
+.tag-tax{background:rgba(239,68,68,.2);color:#f87171;border:1px solid #ef4444}
+.tag-inf{background:rgba(168,85,247,.2);color:#c084fc;border:1px solid #a855f7}
+
+.inst-rules{font-size:.76rem;color:var(--muted);margin:8px 0 10px;
+  background:rgba(0,0,0,.25);padding:7px 9px;border-radius:6px;border-left:3px solid var(--border)}
+.inst-card.checked .inst-rules{border-left-color:var(--blue)}
+.inst-body{display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.inst-card.checked .inst-body{display:block}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.field{margin-bottom:8px}
+.field label{display:block;font-size:.74rem;color:var(--muted);margin-bottom:3px}
+.field input,.field select{width:100%;padding:6px 8px;background:#0b1120;
+  border:1px solid var(--border);border-radius:6px;color:#fff;font-size:.86rem}
+.field input:focus,.field select:focus{outline:none;border-color:var(--blue)}
+
+.kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px}
+.kpi .lbl{font-size:.73rem;color:var(--muted);text-transform:uppercase}
+.kpi .val{font-size:1.3rem;font-weight:700;margin:4px 0;color:#fff}
+.kpi .sub{font-size:.78rem;color:var(--green)}
+.kpi.warn .sub{color:var(--amber)}
+.kpi.bad .sub{color:var(--red)}
+
+.oki-monitor{background:#0f172a;border:1px solid var(--border);border-radius:10px;
+  padding:12px 16px;margin-bottom:16px;font-size:.83rem;
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
+
+.chart-container{background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:16px;margin-bottom:16px;height:420px}
+
+.table-box{background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:16px;overflow-x:auto;max-height:500px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:.76rem;text-align:right}
+th,td{padding:8px 9px;border-bottom:1px solid var(--border);white-space:nowrap}
+th{background:#0f172a;position:sticky;top:0;color:var(--muted);z-index:2}
+th:first-child,td:first-child{text-align:left}
+tr:hover{background:rgba(255,255,255,.03)}
+
+.profile-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-bottom:16px}
+.profile-bar label{font-size:.8rem;color:var(--muted)}
+.profile-bar input,.profile-bar select{padding:7px 10px;background:#0b1120;border:1px solid var(--border);
+  border-radius:6px;color:#fff;font-size:.85rem;min-width:160px}
+.btn{padding:8px 14px;border-radius:7px;border:1px solid var(--blue);background:var(--blue);
+  color:#fff;font-weight:600;cursor:pointer;font-size:.82rem;transition:.2s}
+.btn:hover{filter:brightness(1.1)}
+.btn.secondary{background:transparent;color:var(--text);border-color:var(--border)}
+.btn.secondary:hover{border-color:var(--blue)}
+.btn.danger{background:var(--red);border-color:var(--red)}
+.saved-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.saved-item{background:#0f172a;border:1px solid var(--border);border-radius:8px;
+  padding:8px 12px;font-size:.8rem;display:flex;align-items:center;gap:8px}
+.saved-item .who{color:var(--blue);font-weight:700}
+.saved-item .del{cursor:pointer;color:var(--red);font-weight:700;padding:0 4px}
+.compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-bottom:16px}
+.compare-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px}
+.compare-card h4{margin:0 0 8px;font-size:.9rem;color:var(--blue)}
+.compare-card .row{display:flex;justify-content:space-between;font-size:.8rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+.compare-card .row span:last-child{font-weight:700}
+.empty{color:var(--muted);font-size:.85rem;text-align:center;padding:30px}
+/* Tabela responsywna: mieści się na ekranie bez poziomego paska */
+.table-box{ padding:12px; }
+table{ width:100%; table-layout:fixed; font-size:.72rem; }
+th,td{ padding:6px 4px; overflow:hidden; text-overflow:ellipsis; }
+th:first-child, td:first-child{ width:70px; text-align:left; }
+th.hl{ background:#111c33; color:#cbd5e1; }
+td:nth-child(9), td:nth-child(10),
+td:nth-child(11), td:nth-child(12), td:nth-child(13){ background:rgba(59,130,246,.05); }
+/* Ukryj mniej istotne kolumny na węższych ekranach */
+@media(max-width:1400px){
+  th:nth-child(6), td:nth-child(6),
+  th:nth-child(7), td:nth-child(7),
+  th:nth-child(8), td:nth-child(8){ display:none; }
+}
+@media(max-width:1100px){
+  th:nth-child(2), td:nth-child(2),
+  th:nth-child(3), td:nth-child(3),
+  th:nth-child(4), td:nth-child(4),
+  th:nth-child(5), td:nth-child(5){ display:none; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>🎛️ Modułowy Symulator Emerytalny i Podatkowy</h1>
+      <p>Zaznacz dowolne instrumenty, wpisz kwoty, zapisuj warianty i porównuj je między sobą oraz między użytkownikami.</p>
+    </div>
+    <div id="cloudStatus">☁️ Łączenie z chmurą…</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="calc" onclick="switchTab('calc',this)">🧮 Kalkulator</button>
+    <button class="tab-btn" data-tab="profiles" onclick="switchTab('profiles',this)">💾 Warianty i użytkownicy</button>
+    <button class="tab-btn" data-tab="compare" onclick="switchTab('compare',this)">📊 Porównanie wariantów</button>
+  </div>
+
+  <!-- ============ ZAKŁADKA: KALKULATOR ============ -->
+  <div class="tab-panel active" id="tab-calc">
+    <div class="layout">
+      <div>
+        <div class="section-box">
+          <h2 class="section-title">👤 1. Dane osobowe, ZUS, cel</h2>
+          <div class="grid-3">
+            <div class="field"><label>Rok startu</label><input type="number" id="currentYear" value="2026" oninput="recalc()"></div>
+            <div class="field"><label>Obecny wiek</label><input type="number" id="currentAge" value="47" oninput="recalc()"></div>
+            <div class="field"><label>Wiek emeryt.</label><input type="number" id="retireAge" value="65" oninput="recalc()"></div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>Miesiąc em. (1-12)</label><input type="number" id="retireMonth" min="1" max="12" value="8" oninput="recalc()"></div>
+            <div class="field"><label>Długość życia</label><input type="number" id="lifeExpectancy" value="75" oninput="recalc()"></div>
+            <div class="field"><label>Inflacja (%/rok)</label><input type="number" id="inflation" step="0.1" value="3.0" oninput="recalc()"></div>
+          </div>
+          <div class="grid-2">
+            <div class="field"><label>Cel emerytury netto (dzisiejsze zł)</label><input type="number" id="targetNet" value="5000" oninput="recalc()"></div>
+            <div class="field"><label>Prognoza ZUS netto (dzisiejsze zł)</label><input type="number" id="zusNet" step="0.01" value="2549.03" oninput="recalc()"></div>
+          </div>
+          <div class="field">
+            <label>Sposób wypłaty kapitału prywatnego</label>
+            <select id="payoutMode" onchange="recalc()">
+              <option value="installments" selected>Równe raty miesięczne (kapitał pracuje 1,5% ponad inflację)</option>
+              <option value="lumpsum">Jednorazowa wypłata całości</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h2 class="section-title">🏦 2. PPK (TFI PZU)</h2>
+          <div class="inst-card checked" id="card-ppk">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-ppk" checked onchange="toggleCard('ppk')"> PPK – Pracownicze Plany Kapitałowe</label>
+              <span class="tag tag-ike">0% PODATKU (120 RAT)</span>
+            </div>
+            <div class="inst-rules">
+              <strong>Zasady:</strong> Twoja wpłata 2% + pracodawca 1,5% + 240 zł/rok od państwa. Wypłata po 60 r.ż. w min. 120 ratach = 0% podatku.
+            </div>
+            <div class="inst-body">
+              <div class="grid-3">
+                <div class="field"><label>Pensja brutto (zł)</label><input type="number" id="ppkSalary" value="4806" oninput="recalc()"></div>
+                <div class="field"><label>Obecny stan (zł)</label><input type="number" id="ppkStart" step="0.01" value="6014.56" oninput="recalc()"></div>
+                <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ppkRealRet" step="0.1" value="2.5" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-box">
+          <h2 class="section-title">🧰 3. Instrumenty inwestycyjne</h2>
+
+          <div class="inst-card" id="card-ike">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-ike" onchange="toggleCard('ike')"> 1. XTB ETF IKE (Globalny ETF)</label>
+              <span class="tag tag-ike">0% BELKI PO 60 R.Ż.</span>
+            </div>
+            <div class="inst-rules">
+              IKE: 0% podatku Belki po 60 r.ż., roczny limit wpłat 28 260 zł (2026). XTB: prowizja 0%, przewalutowanie 0,5% w obie strony.
+            </div>
+            <div class="inst-body">
+              <div class="grid-2">
+                <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikeStart" value="5000" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikeMonthly" value="632" oninput="recalc()"></div>
+              </div>
+              <div class="grid-2">
+                <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
+                <div class="field"><label>Przewalutowanie (%)</label><input type="number" id="ikeFx" step="0.1" value="0.5" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inst-card" id="card-okiStock">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-okiStock" onchange="toggleCard('okiStock')"> 2. XTB OKI Akcje Polskie / Beta ETF PL</label>
+              <span class="tag tag-oki100">OKI100 • LIMIT 100 TYS.</span>
+            </div>
+            <div class="inst-rules">
+              OKI100: brak podatku do 100 tys. zł łącznej średniej wartości aktywów na OKI (akcje/ETF z kapitałem w PLN). Od nadwyżki 0,85%/rok.
+            </div>
+            <div class="inst-body">
+              <div class="grid-3">
+                <div class="field"><label>Start (zł)</label><input type="number" id="okiStockStart" value="5000" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="okiStockMonthly" value="300" oninput="recalc()"></div>
+                <div class="field"><label>Zysk nom. (%)</label><input type="number" id="okiStockRet" step="0.1" value="8.5" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inst-card" id="card-okiBondEtf">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-okiBondEtf" onchange="toggleCard('okiBondEtf')"> 3. XTB OKI ETF Obligacje Polskie (TBSP)</label>
+              <span class="tag tag-oki100">OKI100 • LIMIT 100 TYS.</span>
+            </div>
+            <div class="inst-rules">
+              ETF TBSP notowany na GPW w PLN – wchodzi w limit OKI100 (0,85% dopiero od nadwyżki).
+            </div>
+            <div class="inst-body">
+              <div class="grid-3">
+                <div class="field"><label>Start (zł)</label><input type="number" id="okiBondEtfStart" value="5000" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="okiBondEtfMonthly" value="300" oninput="recalc()"></div>
+                <div class="field"><label>Zysk nom. (%)</label><input type="number" id="okiBondEtfRet" step="0.1" value="5.5" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- OBLIGACJE SKARBOWE - poprawiony opis -->
+          <div class="inst-card" id="card-treasury">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-treasury" onchange="toggleCard('treasury')"> 4. Obligacje Skarbowe (OTS…ROD)</label>
+              <span class="tag tag-tax">19% PODATKU BELKI</span>
+            </div>
+            <div class="inst-rules">
+              Obligacje skarbowe kupione na zwykłym koncie: od zysku odprowadzasz 19% podatku Belki. Obligacje detaliczne są zwolnione z podatku tylko w ramach konta OKI (limit OKI25 — 25 tys. zł).
+            </div>
+            <div class="inst-body">
+              <div class="field">
+                <label>Rodzaj obligacji</label>
+                <select id="bondType" onchange="updateBondInfo();recalc()">
+                  <option value="EDO">EDO (10-letnie) • 1. rok 5,35%, potem inf. + 2,00%</option>
+                  <option value="COI">COI (4-letnie) • 1. rok 4,75%, potem inf. + 1,50%</option>
+                  <option value="TOS">TOS (3-letnie) • Stałe 4,40%</option>
+                  <option value="DOR">DOR (2-letnie) • 1. mies. 4,15%, potem NBP + 0,15%</option>
+                  <option value="ROR">ROR (1-roczne) • 1. mies. 4,00%, potem NBP</option>
+                  <option value="OTS">OTS (3-mies.) • Stałe 2,00%</option>
+                  <option value="ROS">ROS (6-letnie 800+) • 5,00%, potem inf. + 2,00%</option>
+                  <option value="ROD">ROD (12-letnie 800+) • 5,60%, potem inf. + 2,50%</option>
+                </select>
+              </div>
+              <div class="field" id="bond-desc" style="font-size:.76rem;color:var(--muted);background:rgba(0,0,0,.25);padding:7px 9px;border-radius:6px"></div>
+              <div class="field">
+                <label>Opakowanie podatkowe</label>
+                <select id="bondWrapper" onchange="recalc()">
+                  <option value="oki25" selected>Konto OKI (limit OKI25: 0% do 25 tys., 0,85% nadwyżka)</option>
+                  <option value="standard">Zwykłe konto (19% podatku Belki od zysku)</option>
+                </select>
+              </div>
+              <div class="grid-2">
+                <div class="field"><label>Start (zł)</label><input type="number" id="bondStart" value="5000" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="bondMonthly" value="0" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inst-card" id="card-smartSaver">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-smartSaver" onchange="toggleCard('smartSaver')"> 5. ING Smart Saver (Konto oszczędnościowe)</label>
+              <span class="tag tag-tax">19% BELKI • LIMIT 5 000 ZŁ</span>
+            </div>
+            <div class="inst-rules">
+              Oprocentowanie 4,00% tylko do salda 5 000 zł; powyżej 0,50%. Od odsetek 19% Belki.
+            </div>
+            <div class="inst-body">
+              <div class="grid-3">
+                <div class="field"><label>Start (zł)</label><input type="number" id="ssStart" value="5000" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="ssMonthly" value="0" oninput="recalc()"></div>
+                <div class="field"><label>Stawka do 5 tys. (%)</label><input type="number" id="ssRate" step="0.1" value="4.0" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inst-card" id="card-cash">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-cash" onchange="toggleCard('cash')"> 6. Gotówka Fizyczna (sejf / skarpeta)</label>
+              <span class="tag tag-tax">0% NOMINALNIE • TRACI O INFLACJĘ</span>
+            </div>
+            <div class="inst-rules">
+              Kwota nominalna nie rośnie → realna siła nabywcza spada o inflację.
+            </div>
+            <div class="inst-body">
+              <div class="grid-3">
+                <div class="field"><label>Start (zł)</label><input type="number" id="cashStart" value="3500" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="cashMonthly" value="0" oninput="recalc()"></div>
+                <div class="field"><label>Wzrost kursu waluty (%/rok)</label><input type="number" id="cashFxGain" step="0.1" value="0" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inst-card" id="card-gold">
+            <div class="inst-header">
+              <label><input type="checkbox" id="chk-gold" onchange="toggleCard('gold')"> 7. Złoto Fizyczne (monety / sztabki)</label>
+              <span class="tag tag-inf">SPREAD -4% • ZYSK VS INFLACJA</span>
+            </div>
+            <div class="inst-rules">
+              Zwolnione z 19% Belki i PIT po 6 mies. Koszt wejścia/wyjścia ~3–5% (spread).
+            </div>
+            <div class="inst-body">
+              <div class="grid-3">
+                <div class="field"><label>Start (zł)</label><input type="number" id="goldStart" value="5000" oninput="recalc()"></div>
+                <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="goldMonthly" value="0" oninput="recalc()"></div>
+                <div class="field"><label>Wynik vs inflacja (%/rok)</label><input type="number" id="goldRealRet" step="0.1" value="0" oninput="recalc()"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="lbl">Kapitał w dniu emerytury (realnie)</div>
+            <div class="val" id="kpiRealTotal">0 zł</div>
+            <div class="sub" id="kpiNomTotal">—</div>
+          </div>
+          <div class="kpi" id="kpiGoalBox">
+            <div class="lbl">Prognozowana emerytura netto</div>
+            <div class="val" id="kpiPension">0 zł / mies.</div>
+            <div class="sub" id="kpiGoalStatus">—</div>
+          </div>
+          <div class="kpi">
+            <div class="lbl">Wpłacony kapitał vs zysk</div>
+            <div class="val" id="kpiNetProfit">0 zł</div>
+            <div class="sub" id="kpiContrib">—</div>
+          </div>
+          <div class="kpi warn">
+            <div class="lbl">Podatki i opłaty</div>
+            <div class="val" id="kpiTaxes">0 zł</div>
+            <div class="sub">OKI 0,85% + Belka + FX + spread</div>
+          </div>
+        </div>
+
+        <div class="oki-monitor">
+          <span id="oki25Status">Limit OKI25 (obligacje): 0 / 25 000 zł</span>
+          <span id="oki100Status">Limit OKI100 (łącznie OKI): 0 / 100 000 zł</span>
+        </div>
+
+        <div class="chart-container">
+          <canvas id="mainChart"></canvas>
+        </div>
+
+        <div class="table-box">
+          <table>
+            <thead>
+    <tr>
+        <th>Rok (Wiek)</th>
+        <th>PPK</th>
+        <th>IKE</th>
+        <th>OKI (XTB)</th>
+        <th>Obligacje</th>
+        <th>Smart Saver</th>
+        <th>Gotówka</th>
+        <th>Złoto</th>
+        <th class="hl">Podatek i opłaty (rok)</th>
+        <th class="hl">Wpłacony kapitał</th>
+        <th class="hl">Kwota na kontach (po podatkach)</th>
+        <th class="hl">Wartość dziś (po inflacji)</th>
+        <th class="hl">Realny zysk / strata (&gt; inflacja)</th>
+    </tr>
+</thead>
+            <tbody id="simTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ ZAKŁADKA: WARIANTY ============ -->
+  <div class="tab-panel" id="tab-profiles">
+    <div class="profile-bar">
+      <label>Użytkownik:</label>
+      <input type="text" id="userName" placeholder="np. Jan" value="Jan">
+      <label>Nazwa wariantu:</label>
+      <input type="text" id="variantName" placeholder="np. Zbalansowany">
+      <button class="btn" onclick="saveVariant()">💾 Zapisz wariant (chmura)</button>
+      <button class="btn secondary" onclick="refreshSavedList()">🔄 Odśwież</button>
+    </div>
+    <div class="section-box">
+      <h2 class="section-title">📁 Zapisane warianty (Firebase Realtime Database)</h2>
+      <div id="savedList" class="saved-list"><div class="empty">Ładowanie…</div></div>
+    </div>
+    <div class="section-box">
+      <h2 class="section-title">ℹ️ Jak to działa?</h2>
+      <p style="font-size:.85rem;color:var(--muted);margin:0">
+        Wpisz nazwę użytkownika i nazwę wariantu, ustaw parametry w zakładce <strong>Kalkulator</strong>, a następnie kliknij <strong>Zapisz wariant (chmura)</strong>.
+        Możesz zapisać wiele wariantów dla jednego użytkownika oraz wiele wariantów dla różnych użytkowników.
+        Dane są synchronizowane w czasie rzeczywistym przez Firebase — widać je na każdym urządzeniu.
+      </p>
+    </div>
+  </div>
+
+  <!-- ============ ZAKŁADKA: PORÓWNANIE ============ -->
+  <div class="tab-panel" id="tab-compare">
+    <div class="section-box">
+      <h2 class="section-title">📊 Porównanie wybranych wariantów</h2>
+      <div id="compareList" class="saved-list"><div class="empty">Ładowanie…</div></div>
+      <div style="margin-top:12px">
+        <button class="btn" onclick="renderComparison()">📈 Generuj porównanie</button>
+      </div>
+    </div>
+    <div class="compare-grid" id="compareCards"></div>
+    <div class="chart-container" style="height:440px">
+      <canvas id="compareChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================== DANE ================== */
+const BONDS_DATA = {
+  OTS:{name:'OTS (3-mies.)',y1:0.0200,type:'fixed',margin:0.0200,fee:0.00,desc:'Stałe 2,00% przez 3 mies., wykup 0 zł.'},
+  ROR:{name:'ROR (1-roczne)',y1:0.0400,type:'nbp',margin:0.0000,fee:0.005,desc:'1. mies. 4,00%, potem stopa NBP (przyjęto inf.+0,5%), wykup 0,50 zł.'},
+  DOR:{name:'DOR (2-letnie)',y1:0.0415,type:'nbp',margin:0.0015,fee:0.007,desc:'1. mies. 4,15%, potem stopa NBP + 0,15%, wykup 0,70 zł.'},
+  TOS:{name:'TOS (3-letnie)',y1:0.0440,type:'fixed',margin:0.0440,fee:0.010,desc:'Stałe 4,40% rocznie przez 3 lata, wykup 1,00 zł.'},
+  COI:{name:'COI (4-letnie)',y1:0.0475,type:'inf',margin:0.0150,fee:0.020,desc:'1. rok 4,75%, lata 2–4: inflacja + 1,50%, wykup 2,00 zł.'},
+  EDO:{name:'EDO (10-letnie)',y1:0.0535,type:'inf',margin:0.0200,fee:0.030,desc:'1. rok 5,35%, lata 2–10: inflacja + 2,00%, wykup 3,00 zł.'},
+  ROS:{name:'ROS (6-letnie 800+)',y1:0.0500,type:'inf',margin:0.0200,fee:0.020,desc:'Tylko 800+. 1. rok 5,00%, potem inflacja + 2,00%, wykup 2,00 zł.'},
+  ROD:{name:'ROD (12-letnie 800+)',y1:0.0560,type:'inf',margin:0.0250,fee:0.030,desc:'Tylko 800+. 1. rok 5,60%, potem inflacja + 2,50%, wykup 3,00 zł.'}
+};
+
+let chartObj = null;
+let compareChartObj = null;
+
+/* ================== NARZĘDZIA ================== */
+function fmt(n){ return Math.round(n).toLocaleString('pl-PL') + ' zł'; }
+function $(id){ return document.getElementById(id); }
+function val(id){ const e=$(id); return e ? e.value : ''; }
+function num(id){ const v=parseFloat(val(id)); return isNaN(v)?0:v; }
+function chk(id){ const e=$('chk-'+id); return e ? e.checked : false; }
+
+function switchTab(tab, btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  $('tab-'+tab).classList.add('active');
+  btn.classList.add('active');
+  if(tab==='compare'){ refreshCompareList(); }
+  if(tab==='profiles'){ refreshSavedList(); }
+}
+
+function toggleCard(id){
+  const card=$('card-'+id);
+  if(chk(id)) card.classList.add('checked'); else card.classList.remove('checked');
+  recalc();
+}
+
+function updateBondInfo(){
+  const b=BONDS_DATA[val('bondType')];
+  if(b) $('bond-desc').innerHTML = '<strong>'+b.name+':</strong> '+b.desc;
+}
+
+/* ================== ODCZYT / ZAPIS STANU FORMULARZA ================== */
+const ALL_IDS = [
+  'currentYear','currentAge','retireAge','retireMonth','lifeExpectancy','inflation',
+  'targetNet','zusNet','payoutMode',
+  'ppkSalary','ppkStart','ppkRealRet',
+  'ikeStart','ikeMonthly','ikeRealRet','ikeFx',
+  'okiStockStart','okiStockMonthly','okiStockRet',
+  'okiBondEtfStart','okiBondEtfMonthly','okiBondEtfRet',
+  'bondType','bondWrapper','bondStart','bondMonthly',
+  'ssStart','ssMonthly','ssRate',
+  'cashStart','cashMonthly','cashFxGain',
+  'goldStart','goldMonthly','goldRealRet'
+];
+const ALL_CHECKS = ['ppk','ike','okiStock','okiBondEtf','treasury','smartSaver','cash','gold'];
+
+function collectState(){
+  const s = {values:{}, checks:{}};
+  ALL_IDS.forEach(id=>{ const e=$(id); if(e) s.values[id]=e.value; });
+  ALL_CHECKS.forEach(id=>{ const e=$('chk-'+id); if(e) s.checks[id]=e.checked; });
+  return s;
+}
+function applyState(s){
+  if(!s) return;
+  ALL_IDS.forEach(id=>{ if(s.values && s.values[id]!==undefined && $(id)) $(id).value=s.values[id]; });
+  ALL_CHECKS.forEach(id=>{ if(s.checks && s.checks[id]!==undefined && $('chk-'+id)) $('chk-'+id).checked=s.checks[id]; });
+  ALL_CHECKS.forEach(id=>toggleCard(id));
+  updateBondInfo();
+}
+
+/* ================== LOGIKA OBLICZEŃ ================== */
+function recalc(){
+  const currentYear = parseInt(val('currentYear'))||2026;
+  const currentAge = parseInt(val('currentAge'))||47;
+  const retireAge = parseInt(val('retireAge'))||65;
+  const retireMonth = parseInt(val('retireMonth'))||8;
+  const lifeExpectancy = parseInt(val('lifeExpectancy'))||75;
+  const inflation = num('inflation')/100;
+  const targetNet = num('targetNet')||5000;
+  const zusNet = num('zusNet')||0;
+  const payoutMode = val('payoutMode');
+
+  const usePPK = chk('ppk');
+  const useIKE = chk('ike');
+  const useOkiStock = chk('okiStock');
+  const useOkiBondEtf = chk('okiBondEtf');
+  const useTreasury = chk('treasury');
+  const useSS = chk('smartSaver');
+  const useCash = chk('cash');
+  const useGold = chk('gold');
+
+  const ppkSalary = num('ppkSalary');
+  let ppkBal = usePPK ? num('ppkStart') : 0;
+  const ppkRealRet = num('ppkRealRet')/100;
+
+  let ikeBal = useIKE ? num('ikeStart') : 0;
+  const ikeMonthlyBase = useIKE ? num('ikeMonthly') : 0;
+  const ikeRealRet = num('ikeRealRet')/100;
+  const ikeFx = num('ikeFx')/100;
+  if(useIKE) ikeBal *= (1-ikeFx);
+
+  let okiStockBal = useOkiStock ? num('okiStockStart') : 0;
+  const okiStockMonthlyBase = useOkiStock ? num('okiStockMonthly') : 0;
+  const okiStockRet = num('okiStockRet')/100;
+
+  let okiBondEtfBal = useOkiBondEtf ? num('okiBondEtfStart') : 0;
+  const okiBondEtfMonthlyBase = useOkiBondEtf ? num('okiBondEtfMonthly') : 0;
+  const okiBondEtfRet = num('okiBondEtfRet')/100;
+
+  const bondCode = val('bondType');
+  const bondSpec = BONDS_DATA[bondCode] || BONDS_DATA.EDO;
+  const bondWrapper = val('bondWrapper');
+  let bondBal = useTreasury ? num('bondStart') : 0;
+  const bondMonthlyBase = useTreasury ? num('bondMonthly') : 0;
+
+  let ssBal = useSS ? num('ssStart') : 0;
+  const ssMonthlyBase = useSS ? num('ssMonthly') : 0;
+  const ssRateHigh = num('ssRate')/100;
+
+  let cashBal = useCash ? num('cashStart') : 0;
+  const cashMonthlyBase = useCash ? num('cashMonthly') : 0;
+  const cashFxGain = num('cashFxGain')/100;
+
+  let goldBal = useGold ? num('goldStart') : 0;
+  const goldMonthlyBase = useGold ? num('goldMonthly') : 0;
+  const goldRealRet = num('goldRealRet')/100;
+  if(useGold) goldBal *= 0.96;
+
+  let totalContrib = ppkBal + (useIKE?num('ikeStart'):0) + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + (useGold?num('goldStart'):0);
+  let totalTaxesAndFees = (useIKE ? num('ikeStart')*ikeFx : 0) + (useGold ? num('goldStart')*0.04 : 0);
+
+  const yearsToRetire = Math.max(1, retireAge - currentAge);
+  const retireYear = currentYear + yearsToRetire;
+
+  const ppkNom = (1+inflation)*(1+ppkRealRet)-1;
+  const ppkM = Math.pow(1+ppkNom,1/12)-1;
+  const ikeNom = (1+inflation)*(1+ikeRealRet)-1;
+  const ikeM = Math.pow(1+ikeNom,1/12)-1;
+  const okiStockM = Math.pow(1+okiStockRet,1/12)-1;
+  const okiBondEtfM = Math.pow(1+okiBondEtfRet,1/12)-1;
+  const cashM = Math.pow(1+cashFxGain,1/12)-1;
+  const goldNom = (1+inflation)*(1+goldRealRet)-1;
+  const goldM = Math.pow(1+goldNom,1/12)-1;
+
+  /* === NOWE TABELE === */
+  const labels = [];
+  const cContrib = [], cNomTotal = [], cRealTotal = [], cNetProfit = [];
+  const tbody = $('simTable'); tbody.innerHTML = '';
+  let monthsElapsed = 0;
+
+  for(let y=currentYear+1; y<=retireYear; y++){
+    const monthsInYear = (y===retireYear) ? retireMonth : 12;
+    const yearIdx = y - currentYear;
+    const infFactor = Math.pow(1+inflation, yearIdx);
+
+    let bondAnnualRate = bondSpec.y1;
+    if(yearIdx>1){
+      if(bondSpec.type==='inf') bondAnnualRate = inflation + bondSpec.margin;
+      else if(bondSpec.type==='nbp') bondAnnualRate = inflation + 0.005 + bondSpec.margin;
+      else bondAnnualRate = bondSpec.y1;
+    }
+    const bondM = Math.pow(1+bondAnnualRate,1/12)-1;
+
+    const mPPK = usePPK ? (ppkSalary*0.035 + 20)*infFactor : 0;
+    const mIKE = ikeMonthlyBase*infFactor;
+    const mOkiStock = okiStockMonthlyBase*infFactor;
+    const mOkiBondEtf = okiBondEtfMonthlyBase*infFactor;
+    const mBond = bondMonthlyBase*infFactor;
+    const mSS = ssMonthlyBase*infFactor;
+    const mCash = cashMonthlyBase*infFactor;
+    const mGold = goldMonthlyBase*infFactor;
+
+    let yearTax = 0;
+
+    for(let m=0; m<monthsInYear; m++){
+      monthsElapsed++;
+      if(usePPK){ ppkBal=(ppkBal+mPPK)*(1+ppkM); totalContrib+=mPPK; }
+      if(useIKE){
+        const fxCost=mIKE*ikeFx; totalTaxesAndFees+=fxCost;
+        ikeBal=(ikeBal+(mIKE-fxCost))*(1+ikeM); totalContrib+=mIKE;
+      }
+      if(useOkiStock){ okiStockBal=(okiStockBal+mOkiStock)*(1+okiStockM); totalContrib+=mOkiStock; }
+      if(useOkiBondEtf){ okiBondEtfBal=(okiBondEtfBal+mOkiBondEtf)*(1+okiBondEtfM); totalContrib+=mOkiBondEtf; }
+      if(useTreasury){
+        const prevBond=bondBal;
+        bondBal=(bondBal+mBond)*(1+bondM);
+        totalContrib+=mBond;
+        if(bondWrapper==='standard'){
+          const grossGain=bondBal-prevBond-mBond;
+          const belka=grossGain*0.19;
+          bondBal-=belka; yearTax+=belka;
+        }
+      }
+      if(useSS){
+        const prevSS=ssBal;
+        const partHigh=Math.min(ssBal,5000);
+        const partLow=Math.max(0,ssBal-5000);
+        const rHighM=Math.pow(1+ssRateHigh,1/12)-1;
+        const rLowM=Math.pow(1+0.005,1/12)-1;
+        const grossInterest=partHigh*rHighM+partLow*rLowM;
+        const belkaSS=grossInterest*0.19;
+        ssBal=prevSS+mSS+(grossInterest-belkaSS);
+        yearTax+=belkaSS; totalContrib+=mSS;
+      }
+      if(useCash){ cashBal=(cashBal+mCash)*(1+cashM); totalContrib+=mCash; }
+      if(useGold){
+        const spread=mGold*0.04; totalTaxesAndFees+=spread;
+        goldBal=(goldBal+(mGold-spread))*(1+goldM); totalContrib+=mGold;
+      }
+    }
+
+    const oki25Assets = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
+    const excessOKI25 = Math.max(0, oki25Assets-25000);
+    const totalOKIAssets = okiStockBal + okiBondEtfBal + Math.min(oki25Assets,25000);
+    const excessOKI100 = Math.max(0, totalOKIAssets-100000);
+    const okiTax = (excessOKI25 + excessOKI100) * 0.0085 * (monthsInYear/12);
+    if(okiTax>0){
+      yearTax+=okiTax;
+      const okiPool=okiStockBal+okiBondEtfBal+oki25Assets;
+      if(okiPool>0){
+        okiStockBal -= okiTax*(okiStockBal/okiPool);
+        okiBondEtfBal -= okiTax*(okiBondEtfBal/okiPool);
+        if(useTreasury && bondWrapper==='oki25') bondBal -= okiTax*(oki25Assets/okiPool);
+      }
+    }
+    totalTaxesAndFees += yearTax;
+
+    const ikeNet = useIKE ? ikeBal*(1-ikeFx) : 0;
+    const okiCombined = okiStockBal + okiBondEtfBal + ((useTreasury && bondWrapper==='oki25') ? bondBal : 0);
+    const treasuryOutsideOki = (useTreasury && bondWrapper!=='oki25') ? bondBal : 0;
+    const totalNom = ppkBal + ikeNet + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal;
+    const discount = Math.pow(1+inflation, monthsElapsed/12);
+    const totalReal = totalNom/discount;
+    const realGainLoss = totalReal - totalContrib; // realny zysk/strata względem wpłat
+
+    const labelY = (y===retireYear) ? (y+' (m.'+retireMonth+')') : (''+y);
+
+    labels.push(labelY);
+    cContrib.push(Math.round(totalContrib));
+    cNomTotal.push(Math.round(totalNom));
+    cRealTotal.push(Math.round(totalReal));
+    cNetProfit.push(Math.round(realGainLoss));
+
+    const gainColor = realGainLoss >= 0 ? '#10b981' : '#ef4444';
+    const gainPrefix = realGainLoss >= 0 ? '+' : '';
+
+    const tr=document.createElement('tr');
+    tr.innerHTML =
+      '<td><strong>'+labelY+'</strong> ('+(currentAge+yearIdx)+' l.)</td>'+
+      '<td>'+fmt(ppkBal)+'</td>'+
+      '<td>'+fmt(ikeNet)+'</td>'+
+      '<td>'+fmt(okiCombined)+'</td>'+
+      '<td>'+fmt(treasuryOutsideOki)+'</td>'+
+      '<td>'+fmt(ssBal)+'</td>'+
+      '<td>'+fmt(cashBal)+'</td>'+
+      '<td>'+fmt(goldBal)+'</td>'+
+      '<td style="color:#f87171;">'+(yearTax>0?'-'+fmt(yearTax):'0 zł')+'</td>'+
+      '<td style="color:#94a3b8;">'+fmt(totalContrib)+'</td>'+
+      '<td><strong>'+fmt(totalNom)+'</strong></td>'+
+      '<td style="color:#a855f7;font-weight:700;">'+fmt(totalReal)+'</td>'+
+      '<td style="color:'+gainColor+';font-weight:700;">'+gainPrefix+fmt(realGainLoss)+'</td>';
+    tbody.appendChild(tr);
+  }
+
+  /* === PODSUMOWANIE === */
+  const finalIke = useIKE ? ikeBal*(1-ikeFx) : 0;
+  totalTaxesAndFees += useIKE ? ikeBal*ikeFx : 0;
+  const oki25End = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
+  const oki100End = okiStockBal + okiBondEtfBal + Math.min(oki25End,25000);
+  const finalNom = ppkBal + finalIke + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + goldBal;
+  const finalReal = finalNom/Math.pow(1+inflation, monthsElapsed/12);
+  const netProfit = finalNom - totalContrib;
+
+  const retireYears = Math.max(1, lifeExpectancy-retireAge);
+  const retireMonths = retireYears*12;
+  let monthlyPrivateReal = 0;
+  if(payoutMode==='lumpsum'){
+    monthlyPrivateReal = finalReal/retireMonths;
+  } else {
+    const rM = Math.pow(1+0.015,1/12)-1;
+    monthlyPrivateReal = finalReal*(rM/(1-Math.pow(1+rM,-retireMonths)));
+  }
+  const totalPension = zusNet + monthlyPrivateReal;
+
+  $('kpiRealTotal').innerText = fmt(finalReal);
+  $('kpiNomTotal').innerText = 'Nominalnie: '+fmt(finalNom);
+  $('kpiNetProfit').innerText = (netProfit>=0?'+':'')+fmt(netProfit);
+  $('kpiContrib').innerText = 'Suma wpłat: '+fmt(totalContrib);
+  $('kpiTaxes').innerText = fmt(totalTaxesAndFees);
+  $('kpiPension').innerText = fmt(totalPension)+' / mies.';
+
+  const goalBox=$('kpiGoalBox'); const goalStatus=$('kpiGoalStatus');
+  if(totalPension>=targetNet){
+    goalBox.className='kpi';
+    goalStatus.innerHTML='✅ Cel osiągnięty (+'+fmt(totalPension-targetNet)+' nadwyżki)';
+  } else {
+    goalBox.className='kpi bad';
+    goalStatus.innerHTML='⚠️ Brakuje '+fmt(targetNet-totalPension)+' / mies.';
+  }
+
+  $('oki25Status').innerHTML = 'Limit OKI25 (obligacje): <strong style="color:'+(oki25End>25000?'#f87171':'#34d399')+'">'+fmt(oki25End)+' / 25 000 zł</strong>';
+  $('oki100Status').innerHTML = 'Limit OKI100 (łącznie OKI): <strong style="color:'+(oki100End>100000?'#f87171':'#34d399')+'">'+fmt(oki100End)+' / 100 000 zł</strong>';
+
+  drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit);
+
+  return {finalNom, finalReal, totalPension, totalContrib, totalTaxesAndFees, netProfit, monthlyPrivateReal};
+}
+
+/* === NOWY WYKRES LINIOWY === */
+function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    if (chartObj) chartObj.destroy();
+
+    chartObj = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Kwota na kontach (po podatkach)',
+                    data: cNomTotal,
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                    fill: true,
+                    tension: 0.3,
+                    borderWidth: 3
+                },
+                {
+                    label: 'Wartość dziś (po inflacji)',
+                    data: cRealTotal,
+                    borderColor: '#a855f7',
+                    backgroundColor: 'rgba(168, 85, 247, 0.10)',
+                    fill: true,
+                    tension: 0.3,
+                    borderWidth: 2.5
+                },
+                {
+                    label: 'Realny zysk / strata (> inflacja)',
+                    data: cNetProfit,
+                    borderColor: '#10b981',
+                    backgroundColor: 'transparent',
+                    tension: 0.3,
+                    borderWidth: 2
+                },
+                {
+                    label: 'Wpłacony kapitał',
+                    data: cContrib,
+                    borderColor: '#94a3b8',
+                    borderDash: [6, 4],
+                    backgroundColor: 'transparent',
+                    tension: 0.3,
+                    borderWidth: 2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Wpłacony kapitał vs Kwota na kontach (po podatkach) i Wartość dziś',
+                    color: '#f8fafc', font: { size: 14 }
+                },
+                legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+            },
+            scales: {
+                x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+                y: {
+                    ticks: { color: '#94a3b8', callback: v => v.toLocaleString('pl-PL') + ' zł' },
+                    grid: { color: 'rgba(255,255,255,0.07)' }
+                }
+            }
+        }
+    });
+}
+
+/* ================== ZAPIS / ODCZYT WARIANTÓW (FIREBASE) ================== */
+async function saveVariant(){
+  const user = val('userName').trim();
+  const name = val('variantName').trim();
+  if(!user || !name){ alert('Podaj nazwę użytkownika i nazwę wariantu.'); return; }
+  if(!window.online){ alert('Brak połączenia z chmurą — spróbuj za chwilę.'); return; }
+  const state = collectState();
+  const result = recalc();
+  const entry = {
+    user, name, state,
+    summary: {
+      finalNom: result.finalNom,
+      finalReal: result.finalReal,
+      totalPension: result.totalPension,
+      monthlyPrivateReal: result.monthlyPrivateReal,
+      totalContrib: result.totalContrib,
+      totalTaxesAndFees: result.totalTaxesAndFees,
+      netProfit: result.netProfit
+    },
+    savedAt: new Date().toISOString()
+  };
+  const ok = await window.cloudSaveVariant(entry);
+  if(ok) alert('Zapisano wariant "'+name+'" dla użytkownika "'+user+'".');
+}
+
+function refreshSavedList(){
+  const box = $('savedList');
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie z chmury…</div>'; return; }
+  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak zapisanych wariantów.</div>'; return; }
+  box.innerHTML='';
+  window.variants.forEach(v=>{
+    const el=document.createElement('div');
+    el.className='saved-item';
+    el.innerHTML='<span class="who">'+v.user+'</span> • '+v.name+
+      ' <button class="btn secondary" style="padding:3px 8px;font-size:.75rem" onclick="loadVariant(\''+v.id+'\')">Wczytaj</button>'+
+      ' <span class="del" onclick="deleteVariant(\''+v.id+'\')">✕</span>';
+    box.appendChild(el);
+  });
+}
+
+function loadVariant(id){
+  const v = window.cloudLoadVariant(id);
+  if(!v) return;
+  applyState(v.state);
+  $('userName').value=v.user;
+  $('variantName').value=v.name;
+  switchTab('calc', document.querySelector('.tab-btn[data-tab="calc"]'));
+  recalc();
+}
+
+async function deleteVariant(id){
+  if(!confirm('Usunąć ten wariant z chmury?')) return;
+  await window.cloudDeleteVariant(id);
+}
+
+/* ================== PORÓWNANIE ================== */
+function refreshCompareList(){
+  const box=$('compareList');
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie z chmury…</div>'; return; }
+  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak wariantów. Zapisz co najmniej dwa w zakładce „Warianty”.</div>'; return; }
+  box.innerHTML='';
+  window.variants.forEach(v=>{
+    const el=document.createElement('label');
+    el.className='saved-item';
+    el.style.cursor='pointer';
+    el.innerHTML='<input type="checkbox" value="'+v.id+'" checked> <span class="who">'+v.user+'</span> • '+v.name;
+    box.appendChild(el);
+  });
+}
+
+function getSelectedVariants(){
+  const boxes=[...document.querySelectorAll('#compareList input[type=checkbox]:checked')].map(x=>x.value);
+  return window.variants.filter(v=>boxes.includes(v.id));
+}
+
+function renderComparison(){
+  const selected=getSelectedVariants();
+  const cards=$('compareCards');
+  if(selected.length<2){
+    cards.innerHTML='<div class="empty">Zaznacz co najmniej dwa warianty.</div>';
+    if(compareChartObj){ compareChartObj.destroy(); compareChartObj=null; }
+    return;
+  }
+  cards.innerHTML='';
+  selected.forEach(v=>{
+    const s=v.summary;
+    const card=document.createElement('div');
+    card.className='compare-card';
+    card.innerHTML='<h4>'+v.user+' — '+v.name+'</h4>'+
+      '<div class="row"><span>Kapitał nominalnie</span><span>'+fmt(s.finalNom)+'</span></div>'+
+      '<div class="row"><span>Kapitał realnie</span><span>'+fmt(s.finalReal)+'</span></div>'+
+      '<div class="row"><span>Emerytura łącznie</span><span>'+fmt(s.totalPension)+'</span></div>'+
+      '<div class="row"><span>Z kapitału prywatnego</span><span>'+fmt(s.monthlyPrivateReal)+'</span></div>'+
+      '<div class="row"><span>Suma wpłat</span><span>'+fmt(s.totalContrib)+'</span></div>'+
+      '<div class="row"><span>Podatki i opłaty</span><span>'+fmt(s.totalTaxesAndFees)+'</span></div>'+
+      '<div class="row"><span>Zysk netto</span><span>'+fmt(s.netProfit)+'</span></div>';
+    cards.appendChild(card);
+  });
+
+  const labels=selected.map(v=>v.user+' / '+v.name);
+  const dataNom=selected.map(v=>v.summary.finalNom);
+  const dataReal=selected.map(v=>v.summary.finalReal);
+  const dataPension=selected.map(v=>v.summary.totalPension);
+
+  const ctx=$('compareChart').getContext('2d');
+  if(compareChartObj) compareChartObj.destroy();
+  compareChartObj=new Chart(ctx,{
+    type:'bar',
+    data:{labels:labels,datasets:[
+      {label:'Kapitał nominalnie (zł)',data:dataNom,backgroundColor:'#3b82f6',yAxisID:'y'},
+      {label:'Kapitał realnie (zł)',data:dataReal,backgroundColor:'#10b981',yAxisID:'y'},
+      {label:'Emerytura łącznie (zł/mies.)',data:dataPension,type:'line',borderColor:'#f59e0b',
+        backgroundColor:'#f59e0b',borderWidth:2,pointRadius:5,yAxisID:'y1',fill:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{title:{display:true,text:'Porównanie wariantów: kapitał i emerytura',color:'#f8fafc',font:{size:14}},
+        legend:{labels:{color:'#cbd5e1'}}},
+      scales:{
+        x:{ticks:{color:'#94a3b8'},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{position:'left',ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},grid:{color:'rgba(255,255,255,0.07)'}},
+        y1:{position:'right',ticks:{color:'#f59e0b',callback:v=>v.toLocaleString('pl-PL')+' zł'},grid:{drawOnChartArea:false}}
+      }}
+  });
+}
+
+/* ================== START ================== */
+(function init(){
+  updateBondInfo();
+  ALL_CHECKS.forEach(id=>toggleCard(id));
+  recalc();
+})();
+</script>
+</body>
+</html>
