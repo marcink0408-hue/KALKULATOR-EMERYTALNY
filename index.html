@@ -228,40 +228,60 @@ td:nth-child(9), td:nth-child(10),
 td:nth-child(11), td:nth-child(12), td:nth-child(13){background:rgba(59,130,246,.05)}
 tr:hover{background:rgba(255,255,255,.03)}
 
-/* Instrumenty – siatka na dole */
+/* Instrumenty – siatka na dole, równe wysokości, tag pod nazwą */
 .instruments-grid{
   display:grid;
-  grid-template-columns:repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));
   gap:14px;
+  align-items:stretch;
 }
 .inst-card{
   background:#0f172a; border:1px solid var(--border); border-radius:10px;
-  padding:12px 14px; transition:.2s;
+  padding:14px; transition:.2s;
+  display:flex; flex-direction:column; height:100%;
 }
 .inst-card.checked{
   background:var(--card-active); border-color:var(--blue);
   box-shadow:0 0 0 1px rgba(59,130,246,.3);
 }
-.inst-header{display:flex; align-items:center; justify-content:space-between; gap:10px}
-.inst-header label{
-  display:flex; align-items:center; gap:10px; font-weight:700;
-  font-size:.92rem; cursor:pointer; color:#fff;
+.inst-header{
+  display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+  min-height:52px;
 }
-.inst-header input[type=checkbox]{width:18px; height:18px; accent-color:var(--blue); cursor:pointer}
-.tag{font-size:.7rem; padding:2px 7px; border-radius:5px; font-weight:700; white-space:nowrap}
+.inst-header label{
+  display:flex; align-items:flex-start; gap:10px; font-weight:700;
+  font-size:.9rem; cursor:pointer; color:#fff; line-height:1.3;
+}
+.inst-header input[type=checkbox]{
+  width:18px; height:18px; accent-color:var(--blue); cursor:pointer;
+  flex-shrink:0; margin-top:2px;
+}
+.tag{
+  font-size:.68rem; padding:2px 7px; border-radius:5px; font-weight:700;
+  white-space:nowrap; display:inline-block; margin-left:28px;
+}
 .tag-ike{background:rgba(59,130,246,.2); color:#60a5fa; border:1px solid #3b82f6}
 .tag-oki100{background:rgba(16,185,129,.2); color:#34d399; border:1px solid #10b981}
 .tag-oki25{background:rgba(245,158,11,.2); color:#fbbf24; border:1px solid #f59e0b}
 .tag-tax{background:rgba(239,68,68,.2); color:#f87171; border:1px solid #ef4444}
 .tag-inf{background:rgba(168,85,247,.2); color:#c084fc; border:1px solid #a855f7}
 .inst-rules{
-  font-size:.76rem; color:var(--muted); margin:8px 0 10px;
-  background:rgba(0,0,0,.25); padding:7px 9px; border-radius:6px;
-  border-left:3px solid var(--border);
+  font-size:.74rem; color:var(--muted); margin:10px 0 0;
+  background:rgba(0,0,0,.25); padding:8px 10px; border-radius:6px;
+  border-left:3px solid var(--border); line-height:1.35;
+  min-height:58px;
 }
 .inst-card.checked .inst-rules{border-left-color:var(--blue)}
-.inst-body{display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--border)}
+.inst-body{
+  display:none; margin-top:12px; padding-top:12px;
+  border-top:1px dashed var(--border); flex:1;
+}
 .inst-card.checked .inst-body{display:block}
+.inst-body .grid-2, .inst-body .grid-3{
+  gap:10px;
+}
+.inst-body .field{margin-bottom:0}
+.inst-body .field label{margin-bottom:4px}
 
 /* Profile / porównanie */
 .profile-bar{
@@ -486,7 +506,7 @@ tr:hover{background:rgba(255,255,255,.03)}
               <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikeStart" value="5000" oninput="recalc()"></div>
               <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikeMonthly" value="632" oninput="recalc()"></div>
             </div>
-            <div class="grid-2">
+            <div class="grid-2" style="margin-top:10px">
               <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
               <div class="field"><label>Przewalutowanie (%)</label><input type="number" id="ikeFx" step="0.1" value="0.5" oninput="recalc()"></div>
             </div>
@@ -552,15 +572,15 @@ tr:hover{background:rgba(255,255,255,.03)}
                 <option value="ROD">ROD (12-letnie 800+) • 5,60%, potem inf. + 2,50%</option>
               </select>
             </div>
-            <div class="field" id="bond-desc" style="font-size:.76rem;color:var(--muted);background:rgba(0,0,0,.25);padding:7px 9px;border-radius:6px"></div>
-            <div class="field">
+            <div class="field" id="bond-desc" style="font-size:.74rem;color:var(--muted);background:rgba(0,0,0,.25);padding:7px 9px;border-radius:6px;margin-top:8px"></div>
+            <div class="field" style="margin-top:8px">
               <label>Opakowanie podatkowe</label>
               <select id="bondWrapper" onchange="recalc()">
                 <option value="oki25" selected>Konto OKI (limit OKI25: 0% do 25 tys., 0,85% nadwyżka)</option>
                 <option value="standard">Zwykłe konto (19% podatku Belki od zysku)</option>
               </select>
             </div>
-            <div class="grid-2">
+            <div class="grid-2" style="margin-top:10px">
               <div class="field"><label>Start (zł)</label><input type="number" id="bondStart" value="5000" oninput="recalc()"></div>
               <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="bondMonthly" value="0" oninput="recalc()"></div>
             </div>
@@ -1004,6 +1024,13 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
   const ctx = document.getElementById('mainChart').getContext('2d');
   if (chartObj) chartObj.destroy();
 
+  // Ustal zakres prawej osi (zysk/strata), żeby zawsze pokazywała ujemne wartości
+  const minProfit = Math.min(0, ...cNetProfit);
+  const maxProfit = Math.max(0, ...cNetProfit);
+  const profitPad = Math.max(500, Math.abs(maxProfit - minProfit) * 0.15);
+  const y1Min = minProfit - profitPad;
+  const y1Max = maxProfit + profitPad;
+
   chartObj = new Chart(ctx, {
     type: 'line',
     data: {
@@ -1013,27 +1040,21 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
           label: 'Kwota na kontach (po podatkach)',
           data: cNomTotal,
           borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59, 130, 246, 0.15)',
+          backgroundColor: 'rgba(59, 130, 246, 0.12)',
           fill: true,
           tension: 0.3,
-          borderWidth: 3
+          borderWidth: 3,
+          yAxisID: 'y'
         },
         {
           label: 'Wartość dziś (po inflacji)',
           data: cRealTotal,
           borderColor: '#a855f7',
-          backgroundColor: 'rgba(168, 85, 247, 0.10)',
+          backgroundColor: 'rgba(168, 85, 247, 0.08)',
           fill: true,
           tension: 0.3,
-          borderWidth: 2.5
-        },
-        {
-          label: 'Realny zysk / strata (> inflacja)',
-          data: cNetProfit,
-          borderColor: '#10b981',
-          backgroundColor: 'transparent',
-          tension: 0.3,
-          borderWidth: 2
+          borderWidth: 2.5,
+          yAxisID: 'y'
         },
         {
           label: 'Wpłacony kapitał',
@@ -1042,7 +1063,24 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
           borderDash: [6, 4],
           backgroundColor: 'transparent',
           tension: 0.3,
-          borderWidth: 2
+          borderWidth: 2,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Realny zysk / strata (> inflacja)',
+          data: cNetProfit,
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.12)',
+          fill: {
+            target: 'origin',
+            above: 'rgba(16, 185, 129, 0.15)',
+            below: 'rgba(239, 68, 68, 0.18)'
+          },
+          tension: 0.3,
+          borderWidth: 2.5,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          yAxisID: 'y1'
         }
       ]
     },
@@ -1053,16 +1091,57 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
       plugins: {
         title: {
           display: true,
-          text: 'Wpłacony kapitał vs Kwota na kontach (po podatkach) i Wartość dziś',
+          text: 'Kapitał, wartość realna oraz zysk/strata względem inflacji',
           color: '#f8fafc', font: { size: 14 }
         },
-        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) {
+              const v = ctx.parsed.y;
+              const prefix = (ctx.dataset.yAxisID === 'y1' && v >= 0) ? '+' : '';
+              return ctx.dataset.label + ': ' + prefix + Math.round(v).toLocaleString('pl-PL') + ' zł';
+            }
+          }
+        }
       },
       scales: {
-        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        x: {
+          ticks: { color: '#94a3b8' },
+          grid: { color: 'rgba(255,255,255,0.04)' }
+        },
         y: {
-          ticks: { color: '#94a3b8', callback: v => v.toLocaleString('pl-PL') + ' zł' },
-          grid: { color: 'rgba(255,255,255,0.07)' }
+          position: 'left',
+          ticks: {
+            color: '#94a3b8',
+            callback: v => v.toLocaleString('pl-PL') + ' zł'
+          },
+          grid: { color: 'rgba(255,255,255,0.07)' },
+          title: {
+            display: true,
+            text: 'Kapitał (zł)',
+            color: '#94a3b8',
+            font: { size: 11 }
+          }
+        },
+        y1: {
+          position: 'right',
+          min: y1Min,
+          max: y1Max,
+          ticks: {
+            color: '#10b981',
+            callback: v => {
+              const prefix = v >= 0 ? '+' : '';
+              return prefix + Math.round(v).toLocaleString('pl-PL') + ' zł';
+            }
+          },
+          grid: { drawOnChartArea: false },
+          title: {
+            display: true,
+            text: 'Zysk / strata realna (zł)',
+            color: '#10b981',
+            font: { size: 11 }
+          }
         }
       }
     }
