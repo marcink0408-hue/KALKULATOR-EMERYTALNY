@@ -7,10 +7,9 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, push, set, remove, onValue, update }
+import { getDatabase, ref, push, remove, onValue, update }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-/* ===== KONFIGURACJA FIREBASE ===== */
 const firebaseConfig = {
   apiKey: "AIzaSyBEtK6o8FZp77jirfXeHM-pnVtsMATr3-g",
   authDomain: "monopoly-go-c374f.firebaseapp.com",
@@ -23,23 +22,20 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 
-/* UWAGA: zmień ścieżkę, żeby nie mieszać z Twoim projektem Marvel */
+/* Zmień ścieżkę, jeśli nie chcesz mieszać z projektem Marvel */
 const DB_PATH = 'kalkulator_emerytalny_warianty';
 
-/* ===== STAN GLOBALNY ===== */
-window.variants = [];      // {id, user, name, state, summary}
+window.variants = [];
 window.online = false;
 window.dataLoaded = false;
 
-/* ===== NASŁUCHIWANIE FIREBASE ===== */
 const listenRef = ref(db, DB_PATH);
 onValue(listenRef, snap => {
   window.variants = [];
   const val = snap.val();
   if (val) {
     Object.keys(val).forEach(k => {
-      const v = val[k];
-      window.variants.push({ ...v, id: k });
+      window.variants.push({ ...val[k], id: k });
     });
   }
   window.dataLoaded = true;
@@ -48,7 +44,6 @@ onValue(listenRef, snap => {
   if (typeof refreshSavedList === 'function') refreshSavedList();
   if (typeof refreshCompareList === 'function') refreshCompareList();
 }, err => {
-  console.error(err);
   window.online = false;
   setCloudStatus(false, err.message);
 });
@@ -56,14 +51,11 @@ onValue(listenRef, snap => {
 function setCloudStatus(ok, msg) {
   const el = document.getElementById('cloudStatus');
   if (!el) return;
-  if (ok) {
-    el.innerHTML = '☁️ <span style="color:#34d399">Połączono z chmurą · dane na żywo</span>';
-  } else {
-    el.innerHTML = '☁️ <span style="color:#f87171">Offline: ' + (msg || 'brak połączenia') + '</span>';
-  }
+  el.innerHTML = ok
+    ? '☁️ <span style="color:#34d399">Połączono z chmurą · dane na żywo</span>'
+    : '☁️ <span style="color:#f87171">Offline: ' + (msg || 'brak połączenia') + '</span>';
 }
 
-/* ===== API DLA UI ===== */
 window.cloudSaveVariant = async function(entry) {
   if (!window.online) { alert('Brak połączenia z chmurą'); return false; }
   try {
@@ -75,7 +67,6 @@ window.cloudSaveVariant = async function(entry) {
     }
     return true;
   } catch (e) {
-    console.error(e);
     alert('Błąd zapisu: ' + e.message);
     return false;
   }
@@ -168,12 +159,20 @@ header p{margin:4px 0 0;color:var(--muted);font-size:.88rem}
 .chart-container{background:var(--card);border:1px solid var(--border);border-radius:12px;
   padding:16px;margin-bottom:16px;height:420px}
 
+/* === TABELA: pełne nazwy, wszystkie kolumny widoczne, mieści się na ekranie === */
 .table-box{background:var(--card);border:1px solid var(--border);border-radius:12px;
-  padding:16px;overflow-x:auto;max-height:500px;overflow-y:auto}
-table{width:100%;border-collapse:collapse;font-size:.76rem;text-align:right}
-th,td{padding:8px 9px;border-bottom:1px solid var(--border);white-space:nowrap}
-th{background:#0f172a;position:sticky;top:0;color:var(--muted);z-index:2}
-th:first-child,td:first-child{text-align:left}
+  padding:8px;overflow-x:auto;max-height:520px;overflow-y:auto}
+
+table{width:100%;min-width:1080px;border-collapse:collapse;
+  font-size:.7rem;text-align:right}
+th,td{padding:7px 5px;border-bottom:1px solid var(--border);
+  white-space:normal;word-break:break-word;line-height:1.25;vertical-align:middle}
+th{background:#0f172a;position:sticky;top:0;color:var(--muted);
+  z-index:2;font-weight:600;font-size:.68rem;vertical-align:bottom}
+th:first-child,td:first-child{text-align:left;width:58px}
+th.hl{background:#111c33;color:#cbd5e1}
+td:nth-child(9),td:nth-child(10),
+td:nth-child(11),td:nth-child(12),td:nth-child(13){background:rgba(59,130,246,.05)}
 tr:hover{background:rgba(255,255,255,.03)}
 
 .profile-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
@@ -198,25 +197,53 @@ tr:hover{background:rgba(255,255,255,.03)}
 .compare-card .row{display:flex;justify-content:space-between;font-size:.8rem;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.04)}
 .compare-card .row span:last-child{font-weight:700}
 .empty{color:var(--muted);font-size:.85rem;text-align:center;padding:30px}
-/* Tabela responsywna: mieści się na ekranie bez poziomego paska */
-.table-box{ padding:12px; }
-table{ width:100%; table-layout:fixed; font-size:.72rem; }
-th,td{ padding:6px 4px; overflow:hidden; text-overflow:ellipsis; }
-th:first-child, td:first-child{ width:70px; text-align:left; }
-th.hl{ background:#111c33; color:#cbd5e1; }
-td:nth-child(9), td:nth-child(10),
-td:nth-child(11), td:nth-child(12), td:nth-child(13){ background:rgba(59,130,246,.05); }
-/* Ukryj mniej istotne kolumny na węższych ekranach */
-@media(max-width:1400px){
-  th:nth-child(6), td:nth-child(6),
-  th:nth-child(7), td:nth-child(7),
-  th:nth-child(8), td:nth-child(8){ display:none; }
+/* === TŁO Z REPOZYTORIUM === */
+body{
+  background-color:#0b1120;
+  background-image:url('https://raw.githubusercontent.com/marcink0408-hue/KALKULATOR-EMERYTALNY/main/zus.webp');
+  background-size:cover;
+  background-position:center;
+  background-attachment:fixed;
+  background-repeat:no-repeat;
 }
-@media(max-width:1100px){
-  th:nth-child(2), td:nth-child(2),
-  th:nth-child(3), td:nth-child(3),
-  th:nth-child(4), td:nth-child(4),
-  th:nth-child(5), td:nth-child(5){ display:none; }
+body::before{
+  content:"";
+  position:fixed;inset:0;
+  background:rgba(11,17,32,0.82); /* przyciemnienie, żeby tekst był czytelny */
+  z-index:-1;
+}
+
+/* === LICZNIK DO EMERYTURY === */
+.retire-counter{
+  display:flex;flex-wrap:wrap;gap:14px;justify-content:center;
+  background:linear-gradient(135deg,rgba(21,31,50,0.95),rgba(27,40,66,0.95));
+  border:1px solid var(--border);border-radius:14px;
+  padding:16px 22px;margin-bottom:18px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.35);
+}
+.retire-counter .box{
+  text-align:center;min-width:90px;
+}
+.retire-counter .num{
+  font-size:2rem;font-weight:800;line-height:1;
+  background:linear-gradient(180deg,#60a5fa,#3b82f6);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.retire-counter .unit{
+  font-size:.72rem;color:var(--muted);text-transform:uppercase;
+  letter-spacing:1px;margin-top:4px;
+}
+.retire-counter .label{
+  width:100%;text-align:center;font-size:.85rem;color:var(--text);
+  margin-bottom:4px;
+}
+.retire-counter .date{
+  width:100%;text-align:center;font-size:.78rem;color:var(--amber);
+  margin-top:4px;font-weight:600;
+}
+@media(max-width:600px){
+  .retire-counter .num{font-size:1.4rem}
+  .retire-counter .box{min-width:70px}
 }
 </style>
 </head>
@@ -228,6 +255,16 @@ td:nth-child(11), td:nth-child(12), td:nth-child(13){ background:rgba(59,130,246
       <p>Zaznacz dowolne instrumenty, wpisz kwoty, zapisuj warianty i porównuj je między sobą oraz między użytkownikami.</p>
     </div>
     <div id="cloudStatus">☁️ Łączenie z chmurą…</div>
+<div class="retire-counter" id="retireCounter">
+  <div class="label">⏳ Do Twojej emerytury zostało:</div>
+  <div class="box"><div class="num" id="rcYears">—</div><div class="unit">lat</div></div>
+  <div class="box"><div class="num" id="rcMonths">—</div><div class="unit">mies.</div></div>
+  <div class="box"><div class="num" id="rcDays">—</div><div class="unit">dni</div></div>
+  <div class="box"><div class="num" id="rcHours">—</div><div class="unit">godz.</div></div>
+  <div class="box"><div class="num" id="rcMinutes">—</div><div class="unit">min</div></div>
+  <div class="box"><div class="num" id="rcSeconds">—</div><div class="unit">sek.</div></div>
+  <div class="date" id="rcDate">—</div>
+</div>
   </header>
 
   <div class="tabs">
@@ -342,14 +379,13 @@ td:nth-child(11), td:nth-child(12), td:nth-child(13){ background:rgba(59,130,246
             </div>
           </div>
 
-          <!-- OBLIGACJE SKARBOWE - poprawiony opis -->
           <div class="inst-card" id="card-treasury">
             <div class="inst-header">
               <label><input type="checkbox" id="chk-treasury" onchange="toggleCard('treasury')"> 4. Obligacje Skarbowe (OTS…ROD)</label>
               <span class="tag tag-tax">19% PODATKU BELKI</span>
             </div>
             <div class="inst-rules">
-              Obligacje skarbowe kupione na zwykłym koncie: od zysku odprowadzasz 19% podatku Belki. Obligacje detaliczne są zwolnione z podatku tylko w ramach konta OKI (limit OKI25 — 25 tys. zł).
+              Obligacje kupione na zwykłym koncie: 19% Belki. Zwolnienie z podatku tylko w ramach OKI (limit OKI25 — 25 tys. zł).
             </div>
             <div class="inst-body">
               <div class="field">
@@ -469,22 +505,22 @@ td:nth-child(11), td:nth-child(12), td:nth-child(13){ background:rgba(59,130,246
         <div class="table-box">
           <table>
             <thead>
-    <tr>
-        <th>Rok (Wiek)</th>
-        <th>PPK</th>
-        <th>IKE</th>
-        <th>OKI (XTB)</th>
-        <th>Obligacje</th>
-        <th>Smart Saver</th>
-        <th>Gotówka</th>
-        <th>Złoto</th>
-        <th class="hl">Podatek i opłaty (rok)</th>
-        <th class="hl">Wpłacony kapitał</th>
-        <th class="hl">Kwota na kontach (po podatkach)</th>
-        <th class="hl">Wartość dziś (po inflacji)</th>
-        <th class="hl">Realny zysk / strata (&gt; inflacja)</th>
-    </tr>
-</thead>
+              <tr>
+                <th>Rok (Wiek)</th>
+                <th>PPK</th>
+                <th>IKE</th>
+                <th>OKI (XTB)</th>
+                <th>Obligacje</th>
+                <th>Smart Saver</th>
+                <th>Gotówka</th>
+                <th>Złoto</th>
+                <th class="hl">Podatek i opłaty (rok)</th>
+                <th class="hl">Wpłacony kapitał</th>
+                <th class="hl">Kwota na kontach (po podatkach)</th>
+                <th class="hl">Wartość dziś (po inflacji)</th>
+                <th class="hl">Realny zysk / strata (&gt; inflacja)</th>
+              </tr>
+            </thead>
             <tbody id="simTable"></tbody>
           </table>
         </div>
@@ -575,7 +611,7 @@ function updateBondInfo(){
   if(b) $('bond-desc').innerHTML = '<strong>'+b.name+':</strong> '+b.desc;
 }
 
-/* ================== ODCZYT / ZAPIS STANU FORMULARZA ================== */
+/* ================== ODCZYT / ZAPIS STANU ================== */
 const ALL_IDS = [
   'currentYear','currentAge','retireAge','retireMonth','lifeExpectancy','inflation',
   'targetNet','zusNet','payoutMode',
@@ -678,7 +714,6 @@ function recalc(){
   const goldNom = (1+inflation)*(1+goldRealRet)-1;
   const goldM = Math.pow(1+goldNom,1/12)-1;
 
-  /* === NOWE TABELE === */
   const labels = [];
   const cContrib = [], cNomTotal = [], cRealTotal = [], cNetProfit = [];
   const tbody = $('simTable'); tbody.innerHTML = '';
@@ -767,7 +802,7 @@ function recalc(){
     const totalNom = ppkBal + ikeNet + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal;
     const discount = Math.pow(1+inflation, monthsElapsed/12);
     const totalReal = totalNom/discount;
-    const realGainLoss = totalReal - totalContrib; // realny zysk/strata względem wpłat
+    const realGainLoss = totalReal - totalContrib;
 
     const labelY = (y===retireYear) ? (y+' (m.'+retireMonth+')') : (''+y);
 
@@ -798,7 +833,6 @@ function recalc(){
     tbody.appendChild(tr);
   }
 
-  /* === PODSUMOWANIE === */
   const finalIke = useIKE ? ikeBal*(1-ikeFx) : 0;
   totalTaxesAndFees += useIKE ? ikeBal*ikeFx : 0;
   const oki25End = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
@@ -842,74 +876,74 @@ function recalc(){
   return {finalNom, finalReal, totalPension, totalContrib, totalTaxesAndFees, netProfit, monthlyPrivateReal};
 }
 
-/* === NOWY WYKRES LINIOWY === */
+/* === WYKRES LINIOWY === */
 function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
-    const ctx = document.getElementById('mainChart').getContext('2d');
-    if (chartObj) chartObj.destroy();
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  if (chartObj) chartObj.destroy();
 
-    chartObj = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: labels,
-            datasets: [
-                {
-                    label: 'Kwota na kontach (po podatkach)',
-                    data: cNomTotal,
-                    borderColor: '#3b82f6',
-                    backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                    fill: true,
-                    tension: 0.3,
-                    borderWidth: 3
-                },
-                {
-                    label: 'Wartość dziś (po inflacji)',
-                    data: cRealTotal,
-                    borderColor: '#a855f7',
-                    backgroundColor: 'rgba(168, 85, 247, 0.10)',
-                    fill: true,
-                    tension: 0.3,
-                    borderWidth: 2.5
-                },
-                {
-                    label: 'Realny zysk / strata (> inflacja)',
-                    data: cNetProfit,
-                    borderColor: '#10b981',
-                    backgroundColor: 'transparent',
-                    tension: 0.3,
-                    borderWidth: 2
-                },
-                {
-                    label: 'Wpłacony kapitał',
-                    data: cContrib,
-                    borderColor: '#94a3b8',
-                    borderDash: [6, 4],
-                    backgroundColor: 'transparent',
-                    tension: 0.3,
-                    borderWidth: 2
-                }
-            ]
+  chartObj = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: 'Kwota na kontach (po podatkach)',
+          data: cNomTotal,
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59, 130, 246, 0.15)',
+          fill: true,
+          tension: 0.3,
+          borderWidth: 3
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            interaction: { mode: 'index', intersect: false },
-            plugins: {
-                title: {
-                    display: true,
-                    text: 'Wpłacony kapitał vs Kwota na kontach (po podatkach) i Wartość dziś',
-                    color: '#f8fafc', font: { size: 14 }
-                },
-                legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
-            },
-            scales: {
-                x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.04)' } },
-                y: {
-                    ticks: { color: '#94a3b8', callback: v => v.toLocaleString('pl-PL') + ' zł' },
-                    grid: { color: 'rgba(255,255,255,0.07)' }
-                }
-            }
+        {
+          label: 'Wartość dziś (po inflacji)',
+          data: cRealTotal,
+          borderColor: '#a855f7',
+          backgroundColor: 'rgba(168, 85, 247, 0.10)',
+          fill: true,
+          tension: 0.3,
+          borderWidth: 2.5
+        },
+        {
+          label: 'Realny zysk / strata (> inflacja)',
+          data: cNetProfit,
+          borderColor: '#10b981',
+          backgroundColor: 'transparent',
+          tension: 0.3,
+          borderWidth: 2
+        },
+        {
+          label: 'Wpłacony kapitał',
+          data: cContrib,
+          borderColor: '#94a3b8',
+          borderDash: [6, 4],
+          backgroundColor: 'transparent',
+          tension: 0.3,
+          borderWidth: 2
         }
-    });
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        title: {
+          display: true,
+          text: 'Wpłacony kapitał vs Kwota na kontach (po podatkach) i Wartość dziś',
+          color: '#f8fafc', font: { size: 14 }
+        },
+        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y: {
+          ticks: { color: '#94a3b8', callback: v => v.toLocaleString('pl-PL') + ' zł' },
+          grid: { color: 'rgba(255,255,255,0.07)' }
+        }
+      }
+    }
+  });
 }
 
 /* ================== ZAPIS / ODCZYT WARIANTÓW (FIREBASE) ================== */
@@ -1043,6 +1077,88 @@ function renderComparison(){
   ALL_CHECKS.forEach(id=>toggleCard(id));
   recalc();
 })();
+</script>
+<script>
+/* === LICZNIK DO EMERYTURY === */
+function calcRetireDate(){
+  const currentYear = parseInt(document.getElementById('currentYear').value) || 2026;
+  const currentAge  = parseInt(document.getElementById('currentAge').value)  || 47;
+  const retireAge   = parseInt(document.getElementById('retireAge').value)   || 65;
+  const retireMonth = parseInt(document.getElementById('retireMonth').value) || 8;
+
+  // Rok urodzenia = rok startu - obecny wiek
+  const birthYear = currentYear - currentAge;
+  const retireYear = birthYear + retireAge;
+
+  // Data emerytury: 1. dzień wybranego miesiąca w roku emerytalnym
+  // (możesz zmienić na konkretny dzień, np. dzień urodzin)
+  const target = new Date(retireYear, retireMonth - 1, 1, 0, 0, 0);
+
+  return target;
+}
+
+function updateRetireCounter(){
+  const target = calcRetireDate();
+  const now = new Date();
+
+  // Format daty docelowej
+  const dateStr = target.toLocaleDateString('pl-PL', {
+    year:'numeric', month:'long', day:'numeric'
+  });
+  const dateEl = document.getElementById('rcDate');
+  if(dateEl) dateEl.textContent = '📅 Planowana data: ' + dateStr;
+
+  const diff = target - now;
+
+  if(diff <= 0){
+    document.getElementById('rcYears').textContent   = '0';
+    document.getElementById('rcMonths').textContent  = '0';
+    document.getElementById('rcDays').textContent    = '0';
+    document.getElementById('rcHours').textContent   = '0';
+    document.getElementById('rcMinutes').textContent = '0';
+    document.getElementById('rcSeconds').textContent = '0';
+    const lbl = document.querySelector('#retireCounter .label');
+    if(lbl) lbl.textContent = '🎉 Jesteś na emeryturze!';
+    return;
+  }
+
+  const totalSec = Math.floor(diff / 1000);
+  const sec = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const min = totalMin % 60;
+  const totalHour = Math.floor(totalMin / 60);
+  const hour = totalHour % 24;
+  const totalDays = Math.floor(totalHour / 24);
+
+  // Przybliżone lata/miesiące/dni (kalendarzowo)
+  let years = target.getFullYear() - now.getFullYear();
+  let months = target.getMonth() - now.getMonth();
+  let days = target.getDate() - now.getDate();
+  if(days < 0){
+    months--;
+    const prevMonth = new Date(target.getFullYear(), target.getMonth(), 0);
+    days += prevMonth.getDate();
+  }
+  if(months < 0){ years--; months += 12; }
+  if(years < 0) years = 0;
+
+  document.getElementById('rcYears').textContent   = years;
+  document.getElementById('rcMonths').textContent  = months;
+  document.getElementById('rcDays').textContent    = totalDays;
+  document.getElementById('rcHours').textContent   = hour;
+  document.getElementById('rcMinutes').textContent = min;
+  document.getElementById('rcSeconds').textContent = sec;
+}
+
+/* Odświeżaj co sekundę */
+setInterval(updateRetireCounter, 1000);
+updateRetireCounter();
+
+/* Odśwież też po zmianie pól wieku/daty */
+['currentYear','currentAge','retireAge','retireMonth'].forEach(id=>{
+  const el = document.getElementById(id);
+  if(el) el.addEventListener('input', updateRetireCounter);
+});
 </script>
 </body>
 </html>
