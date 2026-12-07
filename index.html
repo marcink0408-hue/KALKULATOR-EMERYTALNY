@@ -211,7 +211,7 @@ header p{margin:4px 0 0; color:var(--muted); font-size:.88rem}
   padding:10px; overflow-x:auto; max-height:520px; overflow-y:auto;
 }
 table{
-  width:100%; min-width:1180px; border-collapse:collapse;
+  width:100%; min-width:1280px; border-collapse:collapse;
   font-size:.72rem; text-align:right;
 }
 th, td{
@@ -224,8 +224,8 @@ th{
 }
 th:first-child, td:first-child{text-align:left; min-width:90px}
 th.hl{background:#111c33; color:#cbd5e1}
-td:nth-child(9), td:nth-child(10),
-td:nth-child(11), td:nth-child(12), td:nth-child(13){background:rgba(59,130,246,.05)}
+td:nth-child(10), td:nth-child(11),
+td:nth-child(12), td:nth-child(13), td:nth-child(14){background:rgba(59,130,246,.05)}
 tr:hover{background:rgba(255,255,255,.03)}
 
 /* Instrumenty – siatka na dole, równe wysokości, tag pod nazwą */
@@ -265,6 +265,7 @@ tr:hover{background:rgba(255,255,255,.03)}
 .tag-oki25{background:rgba(245,158,11,.2); color:#fbbf24; border:1px solid #f59e0b}
 .tag-tax{background:rgba(239,68,68,.2); color:#f87171; border:1px solid #ef4444}
 .tag-inf{background:rgba(168,85,247,.2); color:#c084fc; border:1px solid #a855f7}
+.tag-ikze{background:rgba(245,158,11,.2); color:#fbbf24; border:1px solid #f59e0b}
 .inst-rules{
   font-size:.74rem; color:var(--muted); margin:10px 0 0;
   background:rgba(0,0,0,.25); padding:8px 10px; border-radius:6px;
@@ -431,7 +432,7 @@ tr:hover{background:rgba(255,255,255,.03)}
       <div class="kpi warn">
         <div class="lbl">Podatki i opłaty</div>
         <div class="val" id="kpiTaxes">0 zł</div>
-        <div class="sub">OKI 0,85% + Belka + FX + spread</div>
+        <div class="sub">OKI 0,85% + Belka + FX + spread + ulga IKZE</div>
       </div>
     </div>
 
@@ -453,6 +454,7 @@ tr:hover{background:rgba(255,255,255,.03)}
             <th>Rok (Wiek)</th>
             <th>PPK</th>
             <th>IKE</th>
+            <th>IKZE</th>
             <th>OKI (XTB)</th>
             <th>Obligacje</th>
             <th>Smart Saver</th>
@@ -482,6 +484,7 @@ tr:hover{background:rgba(255,255,255,.03)}
           </div>
           <div class="inst-rules">
             <strong>Zasady:</strong> Twoja wpłata 2% + pracodawca 1,5% + 240 zł/rok od państwa. Wypłata po 60 r.ż. w min. 120 ratach = 0% podatku.
+            <br><strong style="color:#f87171">⚠️ Wcześniejsza wypłata:</strong> utrata dopłat od państwa (250 zł + 240 zł/rok) i podatek Belki od zysku; część wpłat pracodawcy trafia do ZUS.
           </div>
           <div class="inst-body">
             <div class="grid-3">
@@ -499,7 +502,7 @@ tr:hover{background:rgba(255,255,255,.03)}
             <span class="tag tag-ike">0% BELKI PO 60 R.Ż.</span>
           </div>
           <div class="inst-rules">
-            IKE: 0% podatku Belki po 60 r.ż., roczny limit wpłat 28 260 zł (2026). XTB: prowizja 0%, przewalutowanie 0,5% w obie strony.
+            IKE: 0% podatku Belki po 60 r.ż., <strong>roczny limit wpłat 30 099 zł (2027)</strong>. XTB: prowizja 0%, przewalutowanie 0,5% w obie strony.
           </div>
           <div class="inst-body">
             <div class="grid-2">
@@ -513,6 +516,68 @@ tr:hover{background:rgba(255,255,255,.03)}
           </div>
         </div>
 
+        <!-- IKZE (NOWY) -->
+        <div class="inst-card" id="card-ikze">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-ikze" onchange="toggleCard('ikze')"> 1a. IKZE – Indywidualne Konto Zabezpieczenia Emerytalnego</label>
+            <span class="tag tag-ikze">ZWROT PIT • LIMIT 12 039,60 ZŁ (2027)</span>
+          </div>
+          <div class="inst-rules">
+            <strong>Zasady:</strong> Wpłaty odliczasz od dochodu → natychmiastowy zwrot PIT (12% lub 32%). Wypłata po 65 r.ż. (lub w ratach) z 10% zryczałtowanym podatkiem. Roczny limit 2027: <strong>12 039,60 zł</strong> (etat) / 18 059,40 zł (działalność).
+          </div>
+          <div class="inst-body">
+            <div class="grid-2">
+              <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikzeStart" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikzeMonthly" value="1000" oninput="recalc()"></div>
+            </div>
+            <div class="grid-2" style="margin-top:10px">
+              <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikzeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
+              <div class="field"><label>Twoja stawka PIT (%)</label>
+                <select id="ikzePit" onchange="recalc()">
+                  <option value="12" selected>12% (I próg)</option>
+                  <option value="32">32% (II próg)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field" style="margin-top:10px;font-size:.72rem;color:var(--muted);background:rgba(0,0,0,.25);padding:6px 9px;border-radius:6px">
+              💡 Zwrot PIT jest doliczany do kapitału IKZE w roku wpłaty (efektywny zastrzyk gotówki).
+            </div>
+          </div>
+        </div>
+
+        <!-- Kalkulator zwrotu z IKZE -->
+        <div class="inst-card" id="card-ikzeRefund" style="grid-column:1/-1;">
+          <div class="inst-header">
+            <label>🧾 Kalkulator zwrotu podatkowego IKZE</label>
+            <span class="tag tag-ikze">ZWROT PIT</span>
+          </div>
+          <div class="inst-rules">
+            Wpisz roczną kwotę wpłaty na IKZE i swoją stawkę PIT, aby zobaczyć szacowany zwrot podatku.
+          </div>
+          <div class="inst-body" style="display:block;">
+            <div class="grid-3">
+              <div class="field">
+                <label>Roczna wpłata na IKZE (zł)</label>
+                <input type="number" id="ikzeRefundInput" value="6000" oninput="calcIkzeRefund()">
+              </div>
+              <div class="field">
+                <label>Twoja stawka PIT</label>
+                <select id="ikzeRefundPit" onchange="calcIkzeRefund()">
+                  <option value="12" selected>12%</option>
+                  <option value="32">32%</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Szacowany zwrot podatku</label>
+                <input type="text" id="ikzeRefundResult" readonly style="background:#0f172a;color:#34d399;font-weight:700;font-size:1.1rem;">
+              </div>
+            </div>
+            <p style="font-size:.72rem;color:var(--muted);margin:8px 0 0;">
+              💡 Limit IKZE na 2027 rok: 12 039,60 zł (etat). Zwrot podatku następuje w rocznym zeznaniu podatkowym.
+            </p>
+          </div>
+        </div>
+
         <!-- OKI Akcje -->
         <div class="inst-card" id="card-okiStock">
           <div class="inst-header">
@@ -521,6 +586,7 @@ tr:hover{background:rgba(255,255,255,.03)}
           </div>
           <div class="inst-rules">
             OKI100: brak podatku do 100 tys. zł łącznej średniej wartości aktywów na OKI (akcje/ETF z kapitałem w PLN). Od nadwyżki 0,85%/rok.
+            <br><strong style="color:#34d399">✅ Elastyczność:</strong> OKI nie ma progu wieku — możesz wypłacić środki w dowolnym momencie, nie tracąc ulgi do 100 tys. zł.
           </div>
           <div class="inst-body">
             <div class="grid-3">
@@ -760,6 +826,7 @@ const ALL_IDS = [
   'targetNet','zusNet','payoutMode',
   'ppkSalary','ppkStart','ppkRealRet',
   'ikeStart','ikeMonthly','ikeRealRet','ikeFx',
+  'ikzeStart','ikzeMonthly','ikzeRealRet','ikzePit',
   'okiStockStart','okiStockMonthly','okiStockRet',
   'okiBondEtfStart','okiBondEtfMonthly','okiBondEtfRet',
   'bondType','bondWrapper','bondStart','bondMonthly',
@@ -767,7 +834,7 @@ const ALL_IDS = [
   'cashStart','cashMonthly','cashFxGain',
   'goldStart','goldMonthly','goldRealRet'
 ];
-const ALL_CHECKS = ['ppk','ike','okiStock','okiBondEtf','treasury','smartSaver','cash','gold'];
+const ALL_CHECKS = ['ppk','ike','ikze','okiStock','okiBondEtf','treasury','smartSaver','cash','gold'];
 
 function collectState(){
   const s = {values:{}, checks:{}};
@@ -797,6 +864,7 @@ function recalc(){
 
   const usePPK = chk('ppk');
   const useIKE = chk('ike');
+  const useIKZE = chk('ikze');
   const useOkiStock = chk('okiStock');
   const useOkiBondEtf = chk('okiBondEtf');
   const useTreasury = chk('treasury');
@@ -813,6 +881,13 @@ function recalc(){
   const ikeRealRet = num('ikeRealRet')/100;
   const ikeFx = num('ikeFx')/100;
   if(useIKE) ikeBal *= (1-ikeFx);
+
+  // IKZE
+  let ikzeBal = useIKZE ? num('ikzeStart') : 0;
+  const ikzeMonthlyBase = useIKZE ? num('ikzeMonthly') : 0;
+  const ikzeRealRet = num('ikzeRealRet')/100;
+  const ikzePit = num('ikzePit')/100;
+  const IKZE_LIMIT_2027 = 12039.60;
 
   let okiStockBal = useOkiStock ? num('okiStockStart') : 0;
   const okiStockMonthlyBase = useOkiStock ? num('okiStockMonthly') : 0;
@@ -841,8 +916,9 @@ function recalc(){
   const goldRealRet = num('goldRealRet')/100;
   if(useGold) goldBal *= 0.96;
 
-  let totalContrib = ppkBal + (useIKE?num('ikeStart'):0) + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + (useGold?num('goldStart'):0);
+  let totalContrib = ppkBal + (useIKE?num('ikeStart'):0) + (useIKZE?num('ikzeStart'):0) + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + (useGold?num('goldStart'):0);
   let totalTaxesAndFees = (useIKE ? num('ikeStart')*ikeFx : 0) + (useGold ? num('goldStart')*0.04 : 0);
+  let totalIkzeTaxRefund = 0; // suma zwrotów PIT z IKZE (doliczana do kapitału)
 
   const yearsToRetire = Math.max(1, retireAge - currentAge);
   const retireYear = currentYear + yearsToRetire;
@@ -851,6 +927,8 @@ function recalc(){
   const ppkM = Math.pow(1+ppkNom,1/12)-1;
   const ikeNom = (1+inflation)*(1+ikeRealRet)-1;
   const ikeM = Math.pow(1+ikeNom,1/12)-1;
+  const ikzeNom = (1+inflation)*(1+ikzeRealRet)-1;
+  const ikzeM = Math.pow(1+ikzeNom,1/12)-1;
   const okiStockM = Math.pow(1+okiStockRet,1/12)-1;
   const okiBondEtfM = Math.pow(1+okiBondEtfRet,1/12)-1;
   const cashM = Math.pow(1+cashFxGain,1/12)-1;
@@ -877,6 +955,7 @@ function recalc(){
 
     const mPPK = usePPK ? (ppkSalary*0.035 + 20)*infFactor : 0;
     const mIKE = ikeMonthlyBase*infFactor;
+    const mIKZE = ikzeMonthlyBase*infFactor;
     const mOkiStock = okiStockMonthlyBase*infFactor;
     const mOkiBondEtf = okiBondEtfMonthlyBase*infFactor;
     const mBond = bondMonthlyBase*infFactor;
@@ -886,12 +965,26 @@ function recalc(){
 
     let yearTax = 0;
 
+    // Roczny limit IKZE – sprawdzamy sumę wpłat w roku
+    let ikzeYearContrib = 0;
+
     for(let m=0; m<monthsInYear; m++){
       monthsElapsed++;
       if(usePPK){ ppkBal=(ppkBal+mPPK)*(1+ppkM); totalContrib+=mPPK; }
       if(useIKE){
         const fxCost=mIKE*ikeFx; totalTaxesAndFees+=fxCost;
         ikeBal=(ikeBal+(mIKE-fxCost))*(1+ikeM); totalContrib+=mIKE;
+      }
+      if(useIKZE){
+        // Limit roczny IKZE (2027)
+        const remainingLimit = Math.max(0, IKZE_LIMIT_2027 - ikzeYearContrib);
+        const actualContribution = Math.min(mIKZE, remainingLimit);
+        ikzeYearContrib += actualContribution;
+        // Zwrot PIT doliczany do kapitału (natychmiast)
+        const taxRefund = actualContribution * ikzePit;
+        totalIkzeTaxRefund += taxRefund;
+        ikzeBal = (ikzeBal + actualContribution + taxRefund) * (1+ikzeM);
+        totalContrib += actualContribution;
       }
       if(useOkiStock){ okiStockBal=(okiStockBal+mOkiStock)*(1+okiStockM); totalContrib+=mOkiStock; }
       if(useOkiBondEtf){ okiBondEtfBal=(okiBondEtfBal+mOkiBondEtf)*(1+okiBondEtfM); totalContrib+=mOkiBondEtf; }
@@ -942,7 +1035,7 @@ function recalc(){
     const ikeNet = useIKE ? ikeBal*(1-ikeFx) : 0;
     const okiCombined = okiStockBal + okiBondEtfBal + ((useTreasury && bondWrapper==='oki25') ? bondBal : 0);
     const treasuryOutsideOki = (useTreasury && bondWrapper!=='oki25') ? bondBal : 0;
-    const totalNom = ppkBal + ikeNet + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal;
+    const totalNom = ppkBal + ikeNet + ikzeBal + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal;
     const discount = Math.pow(1+inflation, monthsElapsed/12);
     const totalReal = totalNom/discount;
     const realGainLoss = totalReal - totalContrib;
@@ -963,6 +1056,7 @@ function recalc(){
       '<td><strong>'+labelY+'</strong> ('+(currentAge+yearIdx)+' l.)</td>'+
       '<td>'+fmt(ppkBal)+'</td>'+
       '<td>'+fmt(ikeNet)+'</td>'+
+      '<td>'+fmt(ikzeBal)+'</td>'+
       '<td>'+fmt(okiCombined)+'</td>'+
       '<td>'+fmt(treasuryOutsideOki)+'</td>'+
       '<td>'+fmt(ssBal)+'</td>'+
@@ -980,7 +1074,7 @@ function recalc(){
   totalTaxesAndFees += useIKE ? ikeBal*ikeFx : 0;
   const oki25End = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
   const oki100End = okiStockBal + okiBondEtfBal + Math.min(oki25End,25000);
-  const finalNom = ppkBal + finalIke + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + goldBal;
+  const finalNom = ppkBal + finalIke + ikzeBal + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + goldBal;
   const finalReal = finalNom/Math.pow(1+inflation, monthsElapsed/12);
   const netProfit = finalNom - totalContrib;
 
@@ -1016,7 +1110,7 @@ function recalc(){
 
   drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit);
 
-  return {finalNom, finalReal, totalPension, totalContrib, totalTaxesAndFees, netProfit, monthlyPrivateReal};
+  return {finalNom, finalReal, totalPension, totalContrib, totalTaxesAndFees, netProfit, monthlyPrivateReal, totalIkzeTaxRefund};
 }
 
 /* === WYKRES LINIOWY === */
@@ -1165,7 +1259,8 @@ async function saveVariant(){
       monthlyPrivateReal: result.monthlyPrivateReal,
       totalContrib: result.totalContrib,
       totalTaxesAndFees: result.totalTaxesAndFees,
-      netProfit: result.netProfit
+      netProfit: result.netProfit,
+      totalIkzeTaxRefund: result.totalIkzeTaxRefund
     },
     savedAt: new Date().toISOString()
   };
@@ -1244,6 +1339,7 @@ function renderComparison(){
       '<div class="row"><span>Z kapitału prywatnego</span><span>'+fmt(s.monthlyPrivateReal)+'</span></div>'+
       '<div class="row"><span>Suma wpłat</span><span>'+fmt(s.totalContrib)+'</span></div>'+
       '<div class="row"><span>Podatki i opłaty</span><span>'+fmt(s.totalTaxesAndFees)+'</span></div>'+
+      '<div class="row"><span>Zwrot PIT z IKZE</span><span>'+fmt(s.totalIkzeTaxRefund||0)+'</span></div>'+
       '<div class="row"><span>Zysk netto</span><span>'+fmt(s.netProfit)+'</span></div>';
     cards.appendChild(card);
   });
@@ -1360,6 +1456,16 @@ setInterval(updateRetireCounter, 1000);
   recalc();
   updateRetireCounter();
 })();
+
+function calcIkzeRefund(){
+  const amount = parseFloat(document.getElementById('ikzeRefundInput').value) || 0;
+  const pit = parseFloat(document.getElementById('ikzeRefundPit').value) || 12;
+  const limit = 12039.60;
+  const effectiveAmount = Math.min(amount, limit);
+  const refund = effectiveAmount * (pit / 100);
+  document.getElementById('ikzeRefundResult').value = refund.toFixed(0) + ' zł';
+}
+document.addEventListener('DOMContentLoaded', calcIkzeRefund);
 </script>
 </body>
 </html>
