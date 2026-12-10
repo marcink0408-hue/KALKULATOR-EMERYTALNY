@@ -1,10 +1,10 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Modułowy Kalkulator Emerytalny i Podatkowy</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<title>ModuĹ‚owy Kalkulator Emerytalny i Podatkowy</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>\n    <!-- MARCIN PLATFORM Design System -->\n    <link rel="stylesheet" href="vendor/design-system/css/variables.css" />\n    <link rel="stylesheet" href="vendor/design-system/css/layout.css" />\n    <link rel="stylesheet" href="vendor/design-system/css/components.css" />
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, push, remove, onValue, update }
@@ -50,12 +50,12 @@ function setCloudStatus(ok, msg) {
   const el = document.getElementById('cloudStatus');
   if (!el) return;
   el.innerHTML = ok
-    ? '☁️ <span style="color:#34d399">Połączono z chmurą · dane na żywo</span>'
-    : '☁️ <span style="color:#f87171">Offline: ' + (msg || 'brak połączenia') + '</span>';
+    ? 'âď¸Ź <span style="color:#34d399">PoĹ‚Ä…czono z chmurÄ… Â· dane na ĹĽywo</span>'
+    : 'âď¸Ź <span style="color:#f87171">Offline: ' + (msg || 'brak poĹ‚Ä…czenia') + '</span>';
 }
 
 window.cloudSaveVariant = async function(entry) {
-  if (!window.online) { alert('Brak połączenia z chmurą'); return false; }
+  if (!window.online) { alert('Brak poĹ‚Ä…czenia z chmurÄ…'); return false; }
   try {
     const existing = window.variants.find(v => v.user === entry.user && v.name === entry.name);
     if (existing) {
@@ -65,17 +65,17 @@ window.cloudSaveVariant = async function(entry) {
     }
     return true;
   } catch (e) {
-    alert('Błąd zapisu: ' + e.message);
+    alert('BĹ‚Ä…d zapisu: ' + e.message);
     return false;
   }
 };
 
 window.cloudDeleteVariant = async function(id) {
-  if (!window.online) { alert('Brak połączenia z chmurą'); return; }
+  if (!window.online) { alert('Brak poĹ‚Ä…czenia z chmurÄ…'); return; }
   try {
     await remove(ref(db, DB_PATH + '/' + id));
   } catch (e) {
-    alert('Błąd usuwania: ' + e.message);
+    alert('BĹ‚Ä…d usuwania: ' + e.message);
   }
 };
 
@@ -205,7 +205,7 @@ header p{margin:4px 0 0; color:var(--muted); font-size:.88rem}
   padding:16px; height:420px;
 }
 
-/* Tabela – bez ucinania */
+/* Tabela â€“ bez ucinania */
 .table-box{
   background:var(--card); border:1px solid var(--border); border-radius:12px;
   padding:10px; overflow-x:auto; max-height:520px; overflow-y:auto;
@@ -228,7 +228,7 @@ td:nth-child(10), td:nth-child(11),
 td:nth-child(12), td:nth-child(13), td:nth-child(14){background:rgba(59,130,246,.05)}
 tr:hover{background:rgba(255,255,255,.03)}
 
-/* Instrumenty – siatka na dole, równe wysokości, tag pod nazwą */
+/* Instrumenty â€“ siatka na dole, rĂłwne wysokoĹ›ci, tag pod nazwÄ… */
 .instruments-grid{
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));
@@ -284,7 +284,7 @@ tr:hover{background:rgba(255,255,255,.03)}
 .inst-body .field{margin-bottom:0}
 .inst-body .field label{margin-bottom:4px}
 
-/* Profile / porównanie */
+/* Profile / porĂłwnanie */
 .profile-bar{
   display:flex; flex-wrap:wrap; gap:8px; align-items:center;
   background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px 16px;
@@ -324,45 +324,45 @@ tr:hover{background:rgba(255,255,255,.03)}
 <div class="container">
   <header>
     <div>
-      <h1>🎛️ Modułowy Symulator Emerytalny i Podatkowy</h1>
-      <p>Zaznacz instrumenty, wpisz kwoty, zapisuj warianty i porównuj je między użytkownikami.</p>
+      <h1>đźŽ›ď¸Ź ModuĹ‚owy Symulator Emerytalny i Podatkowy</h1>
+      <p>Zaznacz instrumenty, wpisz kwoty, zapisuj warianty i porĂłwnuj je miÄ™dzy uĹĽytkownikami.</p>
     </div>
-    <div id="cloudStatus">☁️ Łączenie z chmurą…</div>
+    <div id="cloudStatus">âď¸Ź ĹÄ…czenie z chmurÄ…â€¦</div>
   </header>
 
   <div class="tabs">
-    <button class="tab-btn active" data-tab="calc" onclick="switchTab('calc',this)">🧮 Kalkulator</button>
-    <button class="tab-btn" data-tab="profiles" onclick="switchTab('profiles',this)">💾 Warianty i użytkownicy</button>
-    <button class="tab-btn" data-tab="compare" onclick="switchTab('compare',this)">📊 Porównanie wariantów</button>
+    <button class="tab-btn active" data-tab="calc" onclick="switchTab('calc',this)">đź§® Kalkulator</button>
+    <button class="tab-btn" data-tab="profiles" onclick="switchTab('profiles',this)">đź’ľ Warianty i uĹĽytkownicy</button>
+    <button class="tab-btn" data-tab="compare" onclick="switchTab('compare',this)">đź“Š PorĂłwnanie wariantĂłw</button>
   </div>
 
-  <!-- ===================== ZAKŁADKA: KALKULATOR ===================== -->
+  <!-- ===================== ZAKĹADKA: KALKULATOR ===================== -->
   <div class="tab-panel active" id="tab-calc">
 
     <!-- 1. LICZNIK DO EMERYTURY -->
     <div class="retire-counter" id="retireCounter">
-      <div class="label">⏳ Do Twojej emerytury zostało:</div>
-      <div class="box"><div class="num" id="rcYears">—</div><div class="unit">lat</div></div>
-      <div class="box"><div class="num" id="rcMonths">—</div><div class="unit">mies.</div></div>
-      <div class="box"><div class="num" id="rcDays">—</div><div class="unit">dni</div></div>
-      <div class="box"><div class="num" id="rcHours">—</div><div class="unit">godz.</div></div>
-      <div class="box"><div class="num" id="rcMinutes">—</div><div class="unit">min</div></div>
-      <div class="box"><div class="num" id="rcSeconds">—</div><div class="unit">sek.</div></div>
-      <div class="date" id="rcDate">—</div>
+      <div class="label">âŹł Do Twojej emerytury zostaĹ‚o:</div>
+      <div class="box"><div class="num" id="rcYears">â€”</div><div class="unit">lat</div></div>
+      <div class="box"><div class="num" id="rcMonths">â€”</div><div class="unit">mies.</div></div>
+      <div class="box"><div class="num" id="rcDays">â€”</div><div class="unit">dni</div></div>
+      <div class="box"><div class="num" id="rcHours">â€”</div><div class="unit">godz.</div></div>
+      <div class="box"><div class="num" id="rcMinutes">â€”</div><div class="unit">min</div></div>
+      <div class="box"><div class="num" id="rcSeconds">â€”</div><div class="unit">sek.</div></div>
+      <div class="date" id="rcDate">â€”</div>
     </div>
 
-    <!-- 2. DANE OSOBOWE + DATA URODZENIA + PŁEĆ -->
+    <!-- 2. DANE OSOBOWE + DATA URODZENIA + PĹEÄ† -->
     <div class="section-box">
-      <h2 class="section-title">👤 1. Dane osobowe, data urodzenia, cel</h2>
+      <h2 class="section-title">đź‘¤ 1. Dane osobowe, data urodzenia, cel</h2>
       <div class="grid-4">
         <div class="field">
           <label>Data urodzenia</label>
           <input type="date" id="birthDate" value="1979-08-15" oninput="onBirthOrGenderChange()">
         </div>
         <div class="field">
-          <label>Płeć (ustawia wiek emerytalny)</label>
+          <label>PĹ‚eÄ‡ (ustawia wiek emerytalny)</label>
           <select id="gender" onchange="onBirthOrGenderChange()">
-            <option value="M" selected>Mężczyzna (65 lat)</option>
+            <option value="M" selected>MÄ™ĹĽczyzna (65 lat)</option>
             <option value="K">Kobieta (60 lat)</option>
           </select>
         </div>
@@ -381,11 +381,11 @@ tr:hover{background:rgba(255,255,255,.03)}
           <input type="number" id="retireAge" value="65" oninput="recalc(); updateRetireCounter()">
         </div>
         <div class="field">
-          <label>Miesiąc emerytury (1–12)</label>
+          <label>MiesiÄ…c emerytury (1â€“12)</label>
           <input type="number" id="retireMonth" min="1" max="12" value="8" oninput="recalc(); updateRetireCounter()">
         </div>
         <div class="field">
-          <label>Długość życia</label>
+          <label>DĹ‚ugoĹ›Ä‡ ĹĽycia</label>
           <input type="number" id="lifeExpectancy" value="80" oninput="recalc()">
         </div>
         <div class="field">
@@ -395,18 +395,18 @@ tr:hover{background:rgba(255,255,255,.03)}
       </div>
       <div class="grid-3">
         <div class="field">
-          <label>Cel emerytury netto (dzisiejsze zł)</label>
+          <label>Cel emerytury netto (dzisiejsze zĹ‚)</label>
           <input type="number" id="targetNet" value="5000" oninput="recalc()">
         </div>
         <div class="field">
-          <label>Prognoza ZUS netto (dzisiejsze zł)</label>
+          <label>Prognoza ZUS netto (dzisiejsze zĹ‚)</label>
           <input type="number" id="zusNet" step="0.01" value="2549.03" oninput="recalc()">
         </div>
         <div class="field">
-          <label>Sposób wypłaty kapitału prywatnego</label>
+          <label>SposĂłb wypĹ‚aty kapitaĹ‚u prywatnego</label>
           <select id="payoutMode" onchange="recalc()">
-            <option value="installments" selected>Równe raty miesięczne (kapitał pracuje 1,5% ponad inflację)</option>
-            <option value="lumpsum">Jednorazowa wypłata całości</option>
+            <option value="installments" selected>RĂłwne raty miesiÄ™czne (kapitaĹ‚ pracuje 1,5% ponad inflacjÄ™)</option>
+            <option value="lumpsum">Jednorazowa wypĹ‚ata caĹ‚oĹ›ci</option>
           </select>
         </div>
       </div>
@@ -415,30 +415,30 @@ tr:hover{background:rgba(255,255,255,.03)}
     <!-- 3. KPI -->
     <div class="kpi-row">
       <div class="kpi">
-        <div class="lbl">Kapitał w dniu emerytury (realnie)</div>
-        <div class="val" id="kpiRealTotal">0 zł</div>
-        <div class="sub" id="kpiNomTotal">—</div>
+        <div class="lbl">KapitaĹ‚ w dniu emerytury (realnie)</div>
+        <div class="val" id="kpiRealTotal">0 zĹ‚</div>
+        <div class="sub" id="kpiNomTotal">â€”</div>
       </div>
       <div class="kpi" id="kpiGoalBox">
         <div class="lbl">Prognozowana emerytura netto</div>
-        <div class="val" id="kpiPension">0 zł / mies.</div>
-        <div class="sub" id="kpiGoalStatus">—</div>
+        <div class="val" id="kpiPension">0 zĹ‚ / mies.</div>
+        <div class="sub" id="kpiGoalStatus">â€”</div>
       </div>
       <div class="kpi">
-        <div class="lbl">Wpłacony kapitał vs zysk</div>
-        <div class="val" id="kpiNetProfit">0 zł</div>
-        <div class="sub" id="kpiContrib">—</div>
+        <div class="lbl">WpĹ‚acony kapitaĹ‚ vs zysk</div>
+        <div class="val" id="kpiNetProfit">0 zĹ‚</div>
+        <div class="sub" id="kpiContrib">â€”</div>
       </div>
       <div class="kpi warn">
-        <div class="lbl">Podatki i opłaty</div>
-        <div class="val" id="kpiTaxes">0 zł</div>
+        <div class="lbl">Podatki i opĹ‚aty</div>
+        <div class="val" id="kpiTaxes">0 zĹ‚</div>
         <div class="sub">OKI 0,85% + Belka + FX + spread + ulga IKZE</div>
       </div>
     </div>
 
     <div class="oki-monitor">
-      <span id="oki25Status">Limit OKI25 (obligacje): 0 / 25 000 zł</span>
-      <span id="oki100Status">Limit OKI100 (łącznie OKI): 0 / 100 000 zł</span>
+      <span id="oki25Status">Limit OKI25 (obligacje): 0 / 25 000 zĹ‚</span>
+      <span id="oki100Status">Limit OKI100 (Ĺ‚Ä…cznie OKI): 0 / 100 000 zĹ‚</span>
     </div>
 
     <!-- 4. WYKRES -->
@@ -458,12 +458,12 @@ tr:hover{background:rgba(255,255,255,.03)}
             <th>OKI (XTB)</th>
             <th>Obligacje</th>
             <th>Smart Saver</th>
-            <th>Gotówka</th>
-            <th>Złoto</th>
-            <th class="hl">Podatek i opłaty (rok)</th>
-            <th class="hl">Wpłacony kapitał</th>
+            <th>GotĂłwka</th>
+            <th>ZĹ‚oto</th>
+            <th class="hl">Podatek i opĹ‚aty (rok)</th>
+            <th class="hl">WpĹ‚acony kapitaĹ‚</th>
             <th class="hl">Kwota na kontach (po podatkach)</th>
-            <th class="hl">Wartość dziś (po inflacji)</th>
+            <th class="hl">WartoĹ›Ä‡ dziĹ› (po inflacji)</th>
             <th class="hl">Realny zysk / strata (&gt; inflacja)</th>
           </tr>
         </thead>
@@ -471,25 +471,25 @@ tr:hover{background:rgba(255,255,255,.03)}
       </table>
     </div>
 
-    <!-- 6. KAFELKI INSTRUMENTÓW (NA DOLE, OBOK SIEBIE) -->
+    <!-- 6. KAFELKI INSTRUMENTĂ“W (NA DOLE, OBOK SIEBIE) -->
     <div class="section-box">
-      <h2 class="section-title">🛠️ 2. Wybierz instrumenty inwestycyjne</h2>
+      <h2 class="section-title">đź› ď¸Ź 2. Wybierz instrumenty inwestycyjne</h2>
       <div class="instruments-grid">
 
         <!-- PPK -->
         <div class="inst-card checked" id="card-ppk">
           <div class="inst-header">
-            <label><input type="checkbox" id="chk-ppk" checked onchange="toggleCard('ppk')"> PPK – Pracownicze Plany Kapitałowe</label>
+            <label><input type="checkbox" id="chk-ppk" checked onchange="toggleCard('ppk')"> PPK â€“ Pracownicze Plany KapitaĹ‚owe</label>
             <span class="tag tag-ike">0% PODATKU (120 RAT)</span>
           </div>
           <div class="inst-rules">
-            <strong>Zasady:</strong> Twoja wpłata 2% + pracodawca 1,5% + 240 zł/rok od państwa. Wypłata po 60 r.ż. w min. 120 ratach = 0% podatku.
-            <br><strong style="color:#f87171">⚠️ Wcześniejsza wypłata:</strong> utrata dopłat od państwa (250 zł + 240 zł/rok) i podatek Belki od zysku; część wpłat pracodawcy trafia do ZUS.
+            <strong>Zasady:</strong> Twoja wpĹ‚ata 2% + pracodawca 1,5% + 240 zĹ‚/rok od paĹ„stwa. WypĹ‚ata po 60 r.ĹĽ. w min. 120 ratach = 0% podatku.
+            <br><strong style="color:#f87171">âš ď¸Ź WczeĹ›niejsza wypĹ‚ata:</strong> utrata dopĹ‚at od paĹ„stwa (250 zĹ‚ + 240 zĹ‚/rok) i podatek Belki od zysku; czÄ™Ĺ›Ä‡ wpĹ‚at pracodawcy trafia do ZUS.
           </div>
           <div class="inst-body">
             <div class="grid-3">
-              <div class="field"><label>Pensja brutto (zł)</label><input type="number" id="ppkSalary" value="4806" oninput="recalc()"></div>
-              <div class="field"><label>Obecny stan (zł)</label><input type="number" id="ppkStart" step="0.01" value="6014.56" oninput="recalc()"></div>
+              <div class="field"><label>Pensja brutto (zĹ‚)</label><input type="number" id="ppkSalary" value="4806" oninput="recalc()"></div>
+              <div class="field"><label>Obecny stan (zĹ‚)</label><input type="number" id="ppkStart" step="0.01" value="6014.56" oninput="recalc()"></div>
               <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ppkRealRet" step="0.1" value="2.5" oninput="recalc()"></div>
             </div>
           </div>
@@ -499,15 +499,15 @@ tr:hover{background:rgba(255,255,255,.03)}
         <div class="inst-card" id="card-ike">
           <div class="inst-header">
             <label><input type="checkbox" id="chk-ike" onchange="toggleCard('ike')"> 1. XTB ETF IKE (Globalny ETF)</label>
-            <span class="tag tag-ike">0% BELKI PO 60 R.Ż.</span>
+            <span class="tag tag-ike">0% BELKI PO 60 R.Ĺ».</span>
           </div>
           <div class="inst-rules">
-            IKE: 0% podatku Belki po 60 r.ż., <strong>roczny limit wpłat 30 099 zł (2027)</strong>. XTB: prowizja 0%, przewalutowanie 0,5% w obie strony.
+            IKE: 0% podatku Belki po 60 r.ĹĽ., <strong>roczny limit wpĹ‚at 30 099 zĹ‚ (2027)</strong>. XTB: prowizja 0%, przewalutowanie 0,5% w obie strony.
           </div>
           <div class="inst-body">
             <div class="grid-2">
-              <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikeStart" value="5000" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikeMonthly" value="632" oninput="recalc()"></div>
+              <div class="field"><label>WpĹ‚ata startowa (zĹ‚)</label><input type="number" id="ikeStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata miesiÄ™czna (zĹ‚)</label><input type="number" id="ikeMonthly" value="632" oninput="recalc()"></div>
             </div>
             <div class="grid-2" style="margin-top:10px">
               <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
@@ -519,28 +519,28 @@ tr:hover{background:rgba(255,255,255,.03)}
         <!-- IKZE (NOWY) -->
         <div class="inst-card" id="card-ikze">
           <div class="inst-header">
-            <label><input type="checkbox" id="chk-ikze" onchange="toggleCard('ikze')"> 1a. IKZE – Indywidualne Konto Zabezpieczenia Emerytalnego</label>
-            <span class="tag tag-ikze">ZWROT PIT • LIMIT 12 039,60 ZŁ (2027)</span>
+            <label><input type="checkbox" id="chk-ikze" onchange="toggleCard('ikze')"> 1a. IKZE â€“ Indywidualne Konto Zabezpieczenia Emerytalnego</label>
+            <span class="tag tag-ikze">ZWROT PIT â€˘ LIMIT 12 039,60 ZĹ (2027)</span>
           </div>
           <div class="inst-rules">
-            <strong>Zasady:</strong> Wpłaty odliczasz od dochodu → natychmiastowy zwrot PIT (12% lub 32%). Wypłata po 65 r.ż. (lub w ratach) z 10% zryczałtowanym podatkiem. Roczny limit 2027: <strong>12 039,60 zł</strong> (etat) / 18 059,40 zł (działalność).
+            <strong>Zasady:</strong> WpĹ‚aty odliczasz od dochodu â†’ natychmiastowy zwrot PIT (12% lub 32%). WypĹ‚ata po 65 r.ĹĽ. (lub w ratach) z 10% zryczaĹ‚towanym podatkiem. Roczny limit 2027: <strong>12 039,60 zĹ‚</strong> (etat) / 18 059,40 zĹ‚ (dziaĹ‚alnoĹ›Ä‡).
           </div>
           <div class="inst-body">
             <div class="grid-2">
-              <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikzeStart" value="0" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikzeMonthly" value="1000" oninput="recalc()"></div>
+              <div class="field"><label>WpĹ‚ata startowa (zĹ‚)</label><input type="number" id="ikzeStart" value="0" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata miesiÄ™czna (zĹ‚)</label><input type="number" id="ikzeMonthly" value="1000" oninput="recalc()"></div>
             </div>
             <div class="grid-2" style="margin-top:10px">
               <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikzeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
               <div class="field"><label>Twoja stawka PIT (%)</label>
                 <select id="ikzePit" onchange="recalc()">
-                  <option value="12" selected>12% (I próg)</option>
-                  <option value="32">32% (II próg)</option>
+                  <option value="12" selected>12% (I prĂłg)</option>
+                  <option value="32">32% (II prĂłg)</option>
                 </select>
               </div>
             </div>
             <div class="field" style="margin-top:10px;font-size:.72rem;color:var(--muted);background:rgba(0,0,0,.25);padding:6px 9px;border-radius:6px">
-              💡 Zwrot PIT jest doliczany do kapitału IKZE w roku wpłaty (efektywny zastrzyk gotówki).
+              đź’ˇ Zwrot PIT jest doliczany do kapitaĹ‚u IKZE w roku wpĹ‚aty (efektywny zastrzyk gotĂłwki).
             </div>
           </div>
         </div>
@@ -548,16 +548,16 @@ tr:hover{background:rgba(255,255,255,.03)}
         <!-- Kalkulator zwrotu z IKZE -->
         <div class="inst-card" id="card-ikzeRefund" style="grid-column:1/-1;">
           <div class="inst-header">
-            <label>🧾 Kalkulator zwrotu podatkowego IKZE</label>
+            <label>đź§ľ Kalkulator zwrotu podatkowego IKZE</label>
             <span class="tag tag-ikze">ZWROT PIT</span>
           </div>
           <div class="inst-rules">
-            Wpisz roczną kwotę wpłaty na IKZE i swoją stawkę PIT, aby zobaczyć szacowany zwrot podatku.
+            Wpisz rocznÄ… kwotÄ™ wpĹ‚aty na IKZE i swojÄ… stawkÄ™ PIT, aby zobaczyÄ‡ szacowany zwrot podatku.
           </div>
           <div class="inst-body" style="display:block;">
             <div class="grid-3">
               <div class="field">
-                <label>Roczna wpłata na IKZE (zł)</label>
+                <label>Roczna wpĹ‚ata na IKZE (zĹ‚)</label>
                 <input type="number" id="ikzeRefundInput" value="6000" oninput="calcIkzeRefund()">
               </div>
               <div class="field">
@@ -573,7 +573,7 @@ tr:hover{background:rgba(255,255,255,.03)}
               </div>
             </div>
             <p style="font-size:.72rem;color:var(--muted);margin:8px 0 0;">
-              💡 Limit IKZE na 2027 rok: 12 039,60 zł (etat). Zwrot podatku następuje w rocznym zeznaniu podatkowym.
+              đź’ˇ Limit IKZE na 2027 rok: 12 039,60 zĹ‚ (etat). Zwrot podatku nastÄ™puje w rocznym zeznaniu podatkowym.
             </p>
           </div>
         </div>
@@ -582,16 +582,16 @@ tr:hover{background:rgba(255,255,255,.03)}
         <div class="inst-card" id="card-okiStock">
           <div class="inst-header">
             <label><input type="checkbox" id="chk-okiStock" onchange="toggleCard('okiStock')"> 2. XTB OKI Akcje Polskie / Beta ETF PL</label>
-            <span class="tag tag-oki100">OKI100 • LIMIT 100 TYS.</span>
+            <span class="tag tag-oki100">OKI100 â€˘ LIMIT 100 TYS.</span>
           </div>
           <div class="inst-rules">
-            OKI100: brak podatku do 100 tys. zł łącznej średniej wartości aktywów na OKI (akcje/ETF z kapitałem w PLN). Od nadwyżki 0,85%/rok.
-            <br><strong style="color:#34d399">✅ Elastyczność:</strong> OKI nie ma progu wieku — możesz wypłacić środki w dowolnym momencie, nie tracąc ulgi do 100 tys. zł.
+            OKI100: brak podatku do 100 tys. zĹ‚ Ĺ‚Ä…cznej Ĺ›redniej wartoĹ›ci aktywĂłw na OKI (akcje/ETF z kapitaĹ‚em w PLN). Od nadwyĹĽki 0,85%/rok.
+            <br><strong style="color:#34d399">âś… ElastycznoĹ›Ä‡:</strong> OKI nie ma progu wieku â€” moĹĽesz wypĹ‚aciÄ‡ Ĺ›rodki w dowolnym momencie, nie tracÄ…c ulgi do 100 tys. zĹ‚.
           </div>
           <div class="inst-body">
             <div class="grid-3">
-              <div class="field"><label>Start (zł)</label><input type="number" id="okiStockStart" value="5000" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="okiStockMonthly" value="300" oninput="recalc()"></div>
+              <div class="field"><label>Start (zĹ‚)</label><input type="number" id="okiStockStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata/mies. (zĹ‚)</label><input type="number" id="okiStockMonthly" value="300" oninput="recalc()"></div>
               <div class="field"><label>Zysk nom. (%)</label><input type="number" id="okiStockRet" step="0.1" value="8.5" oninput="recalc()"></div>
             </div>
           </div>
@@ -601,15 +601,15 @@ tr:hover{background:rgba(255,255,255,.03)}
         <div class="inst-card" id="card-okiBondEtf">
           <div class="inst-header">
             <label><input type="checkbox" id="chk-okiBondEtf" onchange="toggleCard('okiBondEtf')"> 3. XTB OKI ETF Obligacje Polskie (TBSP)</label>
-            <span class="tag tag-oki100">OKI100 • LIMIT 100 TYS.</span>
+            <span class="tag tag-oki100">OKI100 â€˘ LIMIT 100 TYS.</span>
           </div>
           <div class="inst-rules">
-            ETF TBSP notowany na GPW w PLN – wchodzi w limit OKI100 (0,85% dopiero od nadwyżki).
+            ETF TBSP notowany na GPW w PLN â€“ wchodzi w limit OKI100 (0,85% dopiero od nadwyĹĽki).
           </div>
           <div class="inst-body">
             <div class="grid-3">
-              <div class="field"><label>Start (zł)</label><input type="number" id="okiBondEtfStart" value="5000" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="okiBondEtfMonthly" value="300" oninput="recalc()"></div>
+              <div class="field"><label>Start (zĹ‚)</label><input type="number" id="okiBondEtfStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata/mies. (zĹ‚)</label><input type="number" id="okiBondEtfMonthly" value="300" oninput="recalc()"></div>
               <div class="field"><label>Zysk nom. (%)</label><input type="number" id="okiBondEtfRet" step="0.1" value="5.5" oninput="recalc()"></div>
             </div>
           </div>
@@ -618,37 +618,37 @@ tr:hover{background:rgba(255,255,255,.03)}
         <!-- Obligacje Skarbowe -->
         <div class="inst-card" id="card-treasury">
           <div class="inst-header">
-            <label><input type="checkbox" id="chk-treasury" onchange="toggleCard('treasury')"> 4. Obligacje Skarbowe (OTS…ROD)</label>
+            <label><input type="checkbox" id="chk-treasury" onchange="toggleCard('treasury')"> 4. Obligacje Skarbowe (OTSâ€¦ROD)</label>
             <span class="tag tag-tax">19% PODATKU BELKI</span>
           </div>
           <div class="inst-rules">
-            Obligacje kupione na zwykłym koncie: 19% Belki. Zwolnienie z podatku tylko w ramach OKI (limit OKI25 — 25 tys. zł).
+            Obligacje kupione na zwykĹ‚ym koncie: 19% Belki. Zwolnienie z podatku tylko w ramach OKI (limit OKI25 â€” 25 tys. zĹ‚).
           </div>
           <div class="inst-body">
             <div class="field">
               <label>Rodzaj obligacji</label>
               <select id="bondType" onchange="updateBondInfo();recalc()">
-                <option value="EDO">EDO (10-letnie) • 1. rok 5,35%, potem inf. + 2,00%</option>
-                <option value="COI">COI (4-letnie) • 1. rok 4,75%, potem inf. + 1,50%</option>
-                <option value="TOS">TOS (3-letnie) • Stałe 4,40%</option>
-                <option value="DOR">DOR (2-letnie) • 1. mies. 4,15%, potem NBP + 0,15%</option>
-                <option value="ROR">ROR (1-roczne) • 1. mies. 4,00%, potem NBP</option>
-                <option value="OTS">OTS (3-mies.) • Stałe 2,00%</option>
-                <option value="ROS">ROS (6-letnie 800+) • 5,00%, potem inf. + 2,00%</option>
-                <option value="ROD">ROD (12-letnie 800+) • 5,60%, potem inf. + 2,50%</option>
+                <option value="EDO">EDO (10-letnie) â€˘ 1. rok 5,35%, potem inf. + 2,00%</option>
+                <option value="COI">COI (4-letnie) â€˘ 1. rok 4,75%, potem inf. + 1,50%</option>
+                <option value="TOS">TOS (3-letnie) â€˘ StaĹ‚e 4,40%</option>
+                <option value="DOR">DOR (2-letnie) â€˘ 1. mies. 4,15%, potem NBP + 0,15%</option>
+                <option value="ROR">ROR (1-roczne) â€˘ 1. mies. 4,00%, potem NBP</option>
+                <option value="OTS">OTS (3-mies.) â€˘ StaĹ‚e 2,00%</option>
+                <option value="ROS">ROS (6-letnie 800+) â€˘ 5,00%, potem inf. + 2,00%</option>
+                <option value="ROD">ROD (12-letnie 800+) â€˘ 5,60%, potem inf. + 2,50%</option>
               </select>
             </div>
             <div class="field" id="bond-desc" style="font-size:.74rem;color:var(--muted);background:rgba(0,0,0,.25);padding:7px 9px;border-radius:6px;margin-top:8px"></div>
             <div class="field" style="margin-top:8px">
               <label>Opakowanie podatkowe</label>
               <select id="bondWrapper" onchange="recalc()">
-                <option value="oki25" selected>Konto OKI (limit OKI25: 0% do 25 tys., 0,85% nadwyżka)</option>
-                <option value="standard">Zwykłe konto (19% podatku Belki od zysku)</option>
+                <option value="oki25" selected>Konto OKI (limit OKI25: 0% do 25 tys., 0,85% nadwyĹĽka)</option>
+                <option value="standard">ZwykĹ‚e konto (19% podatku Belki od zysku)</option>
               </select>
             </div>
             <div class="grid-2" style="margin-top:10px">
-              <div class="field"><label>Start (zł)</label><input type="number" id="bondStart" value="5000" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="bondMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Start (zĹ‚)</label><input type="number" id="bondStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata/mies. (zĹ‚)</label><input type="number" id="bondMonthly" value="0" oninput="recalc()"></div>
             </div>
           </div>
         </div>
@@ -656,52 +656,52 @@ tr:hover{background:rgba(255,255,255,.03)}
         <!-- Smart Saver -->
         <div class="inst-card" id="card-smartSaver">
           <div class="inst-header">
-            <label><input type="checkbox" id="chk-smartSaver" onchange="toggleCard('smartSaver')"> 5. ING Smart Saver (Konto oszczędnościowe)</label>
-            <span class="tag tag-tax">19% BELKI • LIMIT 5 000 ZŁ</span>
+            <label><input type="checkbox" id="chk-smartSaver" onchange="toggleCard('smartSaver')"> 5. ING Smart Saver (Konto oszczÄ™dnoĹ›ciowe)</label>
+            <span class="tag tag-tax">19% BELKI â€˘ LIMIT 5 000 ZĹ</span>
           </div>
           <div class="inst-rules">
-            Oprocentowanie 4,00% tylko do salda 5 000 zł; powyżej 0,50%. Od odsetek 19% Belki.
+            Oprocentowanie 4,00% tylko do salda 5 000 zĹ‚; powyĹĽej 0,50%. Od odsetek 19% Belki.
           </div>
           <div class="inst-body">
             <div class="grid-3">
-              <div class="field"><label>Start (zł)</label><input type="number" id="ssStart" value="5000" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="ssMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Start (zĹ‚)</label><input type="number" id="ssStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata/mies. (zĹ‚)</label><input type="number" id="ssMonthly" value="0" oninput="recalc()"></div>
               <div class="field"><label>Stawka do 5 tys. (%)</label><input type="number" id="ssRate" step="0.1" value="4.0" oninput="recalc()"></div>
             </div>
           </div>
         </div>
 
-        <!-- Gotówka -->
+        <!-- GotĂłwka -->
         <div class="inst-card" id="card-cash">
           <div class="inst-header">
-            <label><input type="checkbox" id="chk-cash" onchange="toggleCard('cash')"> 6. Gotówka Fizyczna (sejf / skarpeta)</label>
-            <span class="tag tag-tax">0% NOMINALNIE • TRACI O INFLACJĘ</span>
+            <label><input type="checkbox" id="chk-cash" onchange="toggleCard('cash')"> 6. GotĂłwka Fizyczna (sejf / skarpeta)</label>
+            <span class="tag tag-tax">0% NOMINALNIE â€˘ TRACI O INFLACJÄ</span>
           </div>
           <div class="inst-rules">
-            Kwota nominalna nie rośnie → realna siła nabywcza spada o inflację.
+            Kwota nominalna nie roĹ›nie â†’ realna siĹ‚a nabywcza spada o inflacjÄ™.
           </div>
           <div class="inst-body">
             <div class="grid-3">
-              <div class="field"><label>Start (zł)</label><input type="number" id="cashStart" value="3500" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="cashMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Start (zĹ‚)</label><input type="number" id="cashStart" value="3500" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata/mies. (zĹ‚)</label><input type="number" id="cashMonthly" value="0" oninput="recalc()"></div>
               <div class="field"><label>Wzrost kursu waluty (%/rok)</label><input type="number" id="cashFxGain" step="0.1" value="0" oninput="recalc()"></div>
             </div>
           </div>
         </div>
 
-        <!-- Złoto -->
+        <!-- ZĹ‚oto -->
         <div class="inst-card" id="card-gold">
           <div class="inst-header">
-            <label><input type="checkbox" id="chk-gold" onchange="toggleCard('gold')"> 7. Złoto Fizyczne (monety / sztabki)</label>
-            <span class="tag tag-inf">SPREAD -4% • ZYSK VS INFLACJA</span>
+            <label><input type="checkbox" id="chk-gold" onchange="toggleCard('gold')"> 7. ZĹ‚oto Fizyczne (monety / sztabki)</label>
+            <span class="tag tag-inf">SPREAD -4% â€˘ ZYSK VS INFLACJA</span>
           </div>
           <div class="inst-rules">
-            Zwolnione z 19% Belki i PIT po 6 mies. Koszt wejścia/wyjścia ~3–5% (spread).
+            Zwolnione z 19% Belki i PIT po 6 mies. Koszt wejĹ›cia/wyjĹ›cia ~3â€“5% (spread).
           </div>
           <div class="inst-body">
             <div class="grid-3">
-              <div class="field"><label>Start (zł)</label><input type="number" id="goldStart" value="5000" oninput="recalc()"></div>
-              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="goldMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Start (zĹ‚)</label><input type="number" id="goldStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>DopĹ‚ata/mies. (zĹ‚)</label><input type="number" id="goldMonthly" value="0" oninput="recalc()"></div>
               <div class="field"><label>Wynik vs inflacja (%/rok)</label><input type="number" id="goldRealRet" step="0.1" value="0" oninput="recalc()"></div>
             </div>
           </div>
@@ -711,37 +711,37 @@ tr:hover{background:rgba(255,255,255,.03)}
     </div>
   </div>
 
-  <!-- ===================== ZAKŁADKA: WARIANTY ===================== -->
+  <!-- ===================== ZAKĹADKA: WARIANTY ===================== -->
   <div class="tab-panel" id="tab-profiles">
     <div class="profile-bar">
-      <label>Użytkownik:</label>
+      <label>UĹĽytkownik:</label>
       <input type="text" id="userName" placeholder="np. Jan" value="Jan">
       <label>Nazwa wariantu:</label>
       <input type="text" id="variantName" placeholder="np. Zbalansowany">
-      <button class="btn" onclick="saveVariant()">💾 Zapisz wariant (chmura)</button>
-      <button class="btn secondary" onclick="refreshSavedList()">🔄 Odśwież</button>
+      <button class="btn" onclick="saveVariant()">đź’ľ Zapisz wariant (chmura)</button>
+      <button class="btn secondary" onclick="refreshSavedList()">đź”„ OdĹ›wieĹĽ</button>
     </div>
     <div class="section-box">
-      <h2 class="section-title">📁 Zapisane warianty (Firebase Realtime Database)</h2>
-      <div id="savedList" class="saved-list"><div class="empty">Ładowanie…</div></div>
+      <h2 class="section-title">đź“ Zapisane warianty (Firebase Realtime Database)</h2>
+      <div id="savedList" class="saved-list"><div class="empty">Ĺadowanieâ€¦</div></div>
     </div>
     <div class="section-box">
-      <h2 class="section-title">ℹ️ Jak to działa?</h2>
+      <h2 class="section-title">â„ąď¸Ź Jak to dziaĹ‚a?</h2>
       <p style="font-size:.85rem;color:var(--muted);margin:0">
-        Wpisz nazwę użytkownika i nazwę wariantu, ustaw parametry w zakładce <strong>Kalkulator</strong>, a następnie kliknij <strong>Zapisz wariant (chmura)</strong>.
-        Możesz zapisać wiele wariantów dla jednego użytkownika oraz wiele wariantów dla różnych użytkowników.
-        Dane są synchronizowane w czasie rzeczywistym przez Firebase — widać je na każdym urządzeniu.
+        Wpisz nazwÄ™ uĹĽytkownika i nazwÄ™ wariantu, ustaw parametry w zakĹ‚adce <strong>Kalkulator</strong>, a nastÄ™pnie kliknij <strong>Zapisz wariant (chmura)</strong>.
+        MoĹĽesz zapisaÄ‡ wiele wariantĂłw dla jednego uĹĽytkownika oraz wiele wariantĂłw dla rĂłĹĽnych uĹĽytkownikĂłw.
+        Dane sÄ… synchronizowane w czasie rzeczywistym przez Firebase â€” widaÄ‡ je na kaĹĽdym urzÄ…dzeniu.
       </p>
     </div>
   </div>
 
-  <!-- ===================== ZAKŁADKA: PORÓWNANIE ===================== -->
+  <!-- ===================== ZAKĹADKA: PORĂ“WNANIE ===================== -->
   <div class="tab-panel" id="tab-compare">
     <div class="section-box">
-      <h2 class="section-title">📊 Porównanie wybranych wariantów</h2>
-      <div id="compareList" class="saved-list"><div class="empty">Ładowanie…</div></div>
+      <h2 class="section-title">đź“Š PorĂłwnanie wybranych wariantĂłw</h2>
+      <div id="compareList" class="saved-list"><div class="empty">Ĺadowanieâ€¦</div></div>
       <div style="margin-top:12px">
-        <button class="btn" onclick="renderComparison()">📈 Generuj porównanie</button>
+        <button class="btn" onclick="renderComparison()">đź“ Generuj porĂłwnanie</button>
       </div>
     </div>
     <div class="compare-grid" id="compareCards"></div>
@@ -754,21 +754,21 @@ tr:hover{background:rgba(255,255,255,.03)}
 <script>
 /* ================== DANE ================== */
 const BONDS_DATA = {
-  OTS:{name:'OTS (3-mies.)',y1:0.0200,type:'fixed',margin:0.0200,fee:0.00,desc:'Stałe 2,00% przez 3 mies., wykup 0 zł.'},
-  ROR:{name:'ROR (1-roczne)',y1:0.0400,type:'nbp',margin:0.0000,fee:0.005,desc:'1. mies. 4,00%, potem stopa NBP (przyjęto inf.+0,5%), wykup 0,50 zł.'},
-  DOR:{name:'DOR (2-letnie)',y1:0.0415,type:'nbp',margin:0.0015,fee:0.007,desc:'1. mies. 4,15%, potem stopa NBP + 0,15%, wykup 0,70 zł.'},
-  TOS:{name:'TOS (3-letnie)',y1:0.0440,type:'fixed',margin:0.0440,fee:0.010,desc:'Stałe 4,40% rocznie przez 3 lata, wykup 1,00 zł.'},
-  COI:{name:'COI (4-letnie)',y1:0.0475,type:'inf',margin:0.0150,fee:0.020,desc:'1. rok 4,75%, lata 2–4: inflacja + 1,50%, wykup 2,00 zł.'},
-  EDO:{name:'EDO (10-letnie)',y1:0.0535,type:'inf',margin:0.0200,fee:0.030,desc:'1. rok 5,35%, lata 2–10: inflacja + 2,00%, wykup 3,00 zł.'},
-  ROS:{name:'ROS (6-letnie 800+)',y1:0.0500,type:'inf',margin:0.0200,fee:0.020,desc:'Tylko 800+. 1. rok 5,00%, potem inflacja + 2,00%, wykup 2,00 zł.'},
-  ROD:{name:'ROD (12-letnie 800+)',y1:0.0560,type:'inf',margin:0.0250,fee:0.030,desc:'Tylko 800+. 1. rok 5,60%, potem inflacja + 2,50%, wykup 3,00 zł.'}
+  OTS:{name:'OTS (3-mies.)',y1:0.0200,type:'fixed',margin:0.0200,fee:0.00,desc:'StaĹ‚e 2,00% przez 3 mies., wykup 0 zĹ‚.'},
+  ROR:{name:'ROR (1-roczne)',y1:0.0400,type:'nbp',margin:0.0000,fee:0.005,desc:'1. mies. 4,00%, potem stopa NBP (przyjÄ™to inf.+0,5%), wykup 0,50 zĹ‚.'},
+  DOR:{name:'DOR (2-letnie)',y1:0.0415,type:'nbp',margin:0.0015,fee:0.007,desc:'1. mies. 4,15%, potem stopa NBP + 0,15%, wykup 0,70 zĹ‚.'},
+  TOS:{name:'TOS (3-letnie)',y1:0.0440,type:'fixed',margin:0.0440,fee:0.010,desc:'StaĹ‚e 4,40% rocznie przez 3 lata, wykup 1,00 zĹ‚.'},
+  COI:{name:'COI (4-letnie)',y1:0.0475,type:'inf',margin:0.0150,fee:0.020,desc:'1. rok 4,75%, lata 2â€“4: inflacja + 1,50%, wykup 2,00 zĹ‚.'},
+  EDO:{name:'EDO (10-letnie)',y1:0.0535,type:'inf',margin:0.0200,fee:0.030,desc:'1. rok 5,35%, lata 2â€“10: inflacja + 2,00%, wykup 3,00 zĹ‚.'},
+  ROS:{name:'ROS (6-letnie 800+)',y1:0.0500,type:'inf',margin:0.0200,fee:0.020,desc:'Tylko 800+. 1. rok 5,00%, potem inflacja + 2,00%, wykup 2,00 zĹ‚.'},
+  ROD:{name:'ROD (12-letnie 800+)',y1:0.0560,type:'inf',margin:0.0250,fee:0.030,desc:'Tylko 800+. 1. rok 5,60%, potem inflacja + 2,50%, wykup 3,00 zĹ‚.'}
 };
 
 let chartObj = null;
 let compareChartObj = null;
 
-/* ================== NARZĘDZIA ================== */
-function fmt(n){ return Math.round(n).toLocaleString('pl-PL') + ' zł'; }
+/* ================== NARZÄDZIA ================== */
+function fmt(n){ return Math.round(n).toLocaleString('pl-PL') + ' zĹ‚'; }
 function $(id){ return document.getElementById(id); }
 function val(id){ const e=$(id); return e ? e.value : ''; }
 function num(id){ const v=parseFloat(val(id)); return isNaN(v)?0:v; }
@@ -794,13 +794,13 @@ function updateBondInfo(){
   if(b) $('bond-desc').innerHTML = '<strong>'+b.name+':</strong> '+b.desc;
 }
 
-/* ================== DATA URODZENIA + PŁEĆ ================== */
+/* ================== DATA URODZENIA + PĹEÄ† ================== */
 function onBirthOrGenderChange(){
   const birth = val('birthDate');
   const gender = val('gender');
   const currentYear = parseInt(val('currentYear')) || 2026;
 
-  // Ustaw domyślny wiek emerytalny według płci
+  // Ustaw domyĹ›lny wiek emerytalny wedĹ‚ug pĹ‚ci
   if(gender === 'K'){
     $('retireAge').value = 60;
   } else {
@@ -812,7 +812,7 @@ function onBirthOrGenderChange(){
     const birthDate = new Date(birth);
     const birthYear = birthDate.getFullYear();
     const age = currentYear - birthYear;
-    // Korekta jeśli urodziny jeszcze nie minęły w bieżącym roku (przybliżenie)
+    // Korekta jeĹ›li urodziny jeszcze nie minÄ™Ĺ‚y w bieĹĽÄ…cym roku (przybliĹĽenie)
     $('currentAge').value = Math.max(0, age);
   }
 
@@ -850,7 +850,7 @@ function applyState(s){
   updateBondInfo();
 }
 
-/* ================== LOGIKA OBLICZEŃ ================== */
+/* ================== LOGIKA OBLICZEĹ ================== */
 function recalc(){
   const currentYear = parseInt(val('currentYear'))||2026;
   const currentAge = parseInt(val('currentAge'))||47;
@@ -918,7 +918,7 @@ function recalc(){
 
   let totalContrib = ppkBal + (useIKE?num('ikeStart'):0) + (useIKZE?num('ikzeStart'):0) + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + (useGold?num('goldStart'):0);
   let totalTaxesAndFees = (useIKE ? num('ikeStart')*ikeFx : 0) + (useGold ? num('goldStart')*0.04 : 0);
-  let totalIkzeTaxRefund = 0; // suma zwrotów PIT z IKZE (doliczana do kapitału)
+  let totalIkzeTaxRefund = 0; // suma zwrotĂłw PIT z IKZE (doliczana do kapitaĹ‚u)
 
   const yearsToRetire = Math.max(1, retireAge - currentAge);
   const retireYear = currentYear + yearsToRetire;
@@ -965,7 +965,7 @@ function recalc(){
 
     let yearTax = 0;
 
-    // Roczny limit IKZE – sprawdzamy sumę wpłat w roku
+    // Roczny limit IKZE â€“ sprawdzamy sumÄ™ wpĹ‚at w roku
     let ikzeYearContrib = 0;
 
     for(let m=0; m<monthsInYear; m++){
@@ -980,7 +980,7 @@ function recalc(){
         const remainingLimit = Math.max(0, IKZE_LIMIT_2027 - ikzeYearContrib);
         const actualContribution = Math.min(mIKZE, remainingLimit);
         ikzeYearContrib += actualContribution;
-        // Zwrot PIT doliczany do kapitału (natychmiast)
+        // Zwrot PIT doliczany do kapitaĹ‚u (natychmiast)
         const taxRefund = actualContribution * ikzePit;
         totalIkzeTaxRefund += taxRefund;
         ikzeBal = (ikzeBal + actualContribution + taxRefund) * (1+ikzeM);
@@ -1062,7 +1062,7 @@ function recalc(){
       '<td>'+fmt(ssBal)+'</td>'+
       '<td>'+fmt(cashBal)+'</td>'+
       '<td>'+fmt(goldBal)+'</td>'+
-      '<td style="color:#f87171;">'+(yearTax>0?'-'+fmt(yearTax):'0 zł')+'</td>'+
+      '<td style="color:#f87171;">'+(yearTax>0?'-'+fmt(yearTax):'0 zĹ‚')+'</td>'+
       '<td style="color:#94a3b8;">'+fmt(totalContrib)+'</td>'+
       '<td><strong>'+fmt(totalNom)+'</strong></td>'+
       '<td style="color:#a855f7;font-weight:700;">'+fmt(totalReal)+'</td>'+
@@ -1092,21 +1092,21 @@ function recalc(){
   $('kpiRealTotal').innerText = fmt(finalReal);
   $('kpiNomTotal').innerText = 'Nominalnie: '+fmt(finalNom);
   $('kpiNetProfit').innerText = (netProfit>=0?'+':'')+fmt(netProfit);
-  $('kpiContrib').innerText = 'Suma wpłat: '+fmt(totalContrib);
+  $('kpiContrib').innerText = 'Suma wpĹ‚at: '+fmt(totalContrib);
   $('kpiTaxes').innerText = fmt(totalTaxesAndFees);
   $('kpiPension').innerText = fmt(totalPension)+' / mies.';
 
   const goalBox=$('kpiGoalBox'); const goalStatus=$('kpiGoalStatus');
   if(totalPension>=targetNet){
     goalBox.className='kpi';
-    goalStatus.innerHTML='✅ Cel osiągnięty (+'+fmt(totalPension-targetNet)+' nadwyżki)';
+    goalStatus.innerHTML='âś… Cel osiÄ…gniÄ™ty (+'+fmt(totalPension-targetNet)+' nadwyĹĽki)';
   } else {
     goalBox.className='kpi bad';
-    goalStatus.innerHTML='⚠️ Brakuje '+fmt(targetNet-totalPension)+' / mies.';
+    goalStatus.innerHTML='âš ď¸Ź Brakuje '+fmt(targetNet-totalPension)+' / mies.';
   }
 
-  $('oki25Status').innerHTML = 'Limit OKI25 (obligacje): <strong style="color:'+(oki25End>25000?'#f87171':'#34d399')+'">'+fmt(oki25End)+' / 25 000 zł</strong>';
-  $('oki100Status').innerHTML = 'Limit OKI100 (łącznie OKI): <strong style="color:'+(oki100End>100000?'#f87171':'#34d399')+'">'+fmt(oki100End)+' / 100 000 zł</strong>';
+  $('oki25Status').innerHTML = 'Limit OKI25 (obligacje): <strong style="color:'+(oki25End>25000?'#f87171':'#34d399')+'">'+fmt(oki25End)+' / 25 000 zĹ‚</strong>';
+  $('oki100Status').innerHTML = 'Limit OKI100 (Ĺ‚Ä…cznie OKI): <strong style="color:'+(oki100End>100000?'#f87171':'#34d399')+'">'+fmt(oki100End)+' / 100 000 zĹ‚</strong>';
 
   drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit);
 
@@ -1118,7 +1118,7 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
   const ctx = document.getElementById('mainChart').getContext('2d');
   if (chartObj) chartObj.destroy();
 
-  // Ustal zakres prawej osi (zysk/strata), żeby zawsze pokazywała ujemne wartości
+  // Ustal zakres prawej osi (zysk/strata), ĹĽeby zawsze pokazywaĹ‚a ujemne wartoĹ›ci
   const minProfit = Math.min(0, ...cNetProfit);
   const maxProfit = Math.max(0, ...cNetProfit);
   const profitPad = Math.max(500, Math.abs(maxProfit - minProfit) * 0.15);
@@ -1141,7 +1141,7 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
           yAxisID: 'y'
         },
         {
-          label: 'Wartość dziś (po inflacji)',
+          label: 'WartoĹ›Ä‡ dziĹ› (po inflacji)',
           data: cRealTotal,
           borderColor: '#a855f7',
           backgroundColor: 'rgba(168, 85, 247, 0.08)',
@@ -1151,7 +1151,7 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
           yAxisID: 'y'
         },
         {
-          label: 'Wpłacony kapitał',
+          label: 'WpĹ‚acony kapitaĹ‚',
           data: cContrib,
           borderColor: '#94a3b8',
           borderDash: [6, 4],
@@ -1185,7 +1185,7 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
       plugins: {
         title: {
           display: true,
-          text: 'Kapitał, wartość realna oraz zysk/strata względem inflacji',
+          text: 'KapitaĹ‚, wartoĹ›Ä‡ realna oraz zysk/strata wzglÄ™dem inflacji',
           color: '#f8fafc', font: { size: 14 }
         },
         legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
@@ -1194,7 +1194,7 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
             label: function(ctx) {
               const v = ctx.parsed.y;
               const prefix = (ctx.dataset.yAxisID === 'y1' && v >= 0) ? '+' : '';
-              return ctx.dataset.label + ': ' + prefix + Math.round(v).toLocaleString('pl-PL') + ' zł';
+              return ctx.dataset.label + ': ' + prefix + Math.round(v).toLocaleString('pl-PL') + ' zĹ‚';
             }
           }
         }
@@ -1208,12 +1208,12 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
           position: 'left',
           ticks: {
             color: '#94a3b8',
-            callback: v => v.toLocaleString('pl-PL') + ' zł'
+            callback: v => v.toLocaleString('pl-PL') + ' zĹ‚'
           },
           grid: { color: 'rgba(255,255,255,0.07)' },
           title: {
             display: true,
-            text: 'Kapitał (zł)',
+            text: 'KapitaĹ‚ (zĹ‚)',
             color: '#94a3b8',
             font: { size: 11 }
           }
@@ -1226,13 +1226,13 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
             color: '#10b981',
             callback: v => {
               const prefix = v >= 0 ? '+' : '';
-              return prefix + Math.round(v).toLocaleString('pl-PL') + ' zł';
+              return prefix + Math.round(v).toLocaleString('pl-PL') + ' zĹ‚';
             }
           },
           grid: { drawOnChartArea: false },
           title: {
             display: true,
-            text: 'Zysk / strata realna (zł)',
+            text: 'Zysk / strata realna (zĹ‚)',
             color: '#10b981',
             font: { size: 11 }
           }
@@ -1242,12 +1242,12 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
   });
 }
 
-/* ================== ZAPIS / ODCZYT WARIANTÓW (FIREBASE) ================== */
+/* ================== ZAPIS / ODCZYT WARIANTĂ“W (FIREBASE) ================== */
 async function saveVariant(){
   const user = val('userName').trim();
   const name = val('variantName').trim();
-  if(!user || !name){ alert('Podaj nazwę użytkownika i nazwę wariantu.'); return; }
-  if(!window.online){ alert('Brak połączenia z chmurą — spróbuj za chwilę.'); return; }
+  if(!user || !name){ alert('Podaj nazwÄ™ uĹĽytkownika i nazwÄ™ wariantu.'); return; }
+  if(!window.online){ alert('Brak poĹ‚Ä…czenia z chmurÄ… â€” sprĂłbuj za chwilÄ™.'); return; }
   const state = collectState();
   const result = recalc();
   const entry = {
@@ -1265,20 +1265,20 @@ async function saveVariant(){
     savedAt: new Date().toISOString()
   };
   const ok = await window.cloudSaveVariant(entry);
-  if(ok) alert('Zapisano wariant "'+name+'" dla użytkownika "'+user+'".');
+  if(ok) alert('Zapisano wariant "'+name+'" dla uĹĽytkownika "'+user+'".');
 }
 
 function refreshSavedList(){
   const box = $('savedList');
-  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie z chmury…</div>'; return; }
-  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak zapisanych wariantów.</div>'; return; }
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ĺadowanie z chmuryâ€¦</div>'; return; }
+  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak zapisanych wariantĂłw.</div>'; return; }
   box.innerHTML='';
   window.variants.forEach(v=>{
     const el=document.createElement('div');
     el.className='saved-item';
-    el.innerHTML='<span class="who">'+v.user+'</span> • '+v.name+
+    el.innerHTML='<span class="who">'+v.user+'</span> â€˘ '+v.name+
       ' <button class="btn secondary" style="padding:3px 8px;font-size:.75rem" onclick="loadVariant(\''+v.id+'\')">Wczytaj</button>'+
-      ' <span class="del" onclick="deleteVariant(\''+v.id+'\')">✕</span>';
+      ' <span class="del" onclick="deleteVariant(\''+v.id+'\')">âś•</span>';
     box.appendChild(el);
   });
 }
@@ -1295,21 +1295,21 @@ function loadVariant(id){
 }
 
 async function deleteVariant(id){
-  if(!confirm('Usunąć ten wariant z chmury?')) return;
+  if(!confirm('UsunÄ…Ä‡ ten wariant z chmury?')) return;
   await window.cloudDeleteVariant(id);
 }
 
-/* ================== PORÓWNANIE ================== */
+/* ================== PORĂ“WNANIE ================== */
 function refreshCompareList(){
   const box=$('compareList');
-  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie z chmury…</div>'; return; }
-  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak wariantów. Zapisz co najmniej dwa w zakładce „Warianty”.</div>'; return; }
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ĺadowanie z chmuryâ€¦</div>'; return; }
+  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak wariantĂłw. Zapisz co najmniej dwa w zakĹ‚adce â€žWariantyâ€ť.</div>'; return; }
   box.innerHTML='';
   window.variants.forEach(v=>{
     const el=document.createElement('label');
     el.className='saved-item';
     el.style.cursor='pointer';
-    el.innerHTML='<input type="checkbox" value="'+v.id+'" checked> <span class="who">'+v.user+'</span> • '+v.name;
+    el.innerHTML='<input type="checkbox" value="'+v.id+'" checked> <span class="who">'+v.user+'</span> â€˘ '+v.name;
     box.appendChild(el);
   });
 }
@@ -1332,13 +1332,13 @@ function renderComparison(){
     const s=v.summary;
     const card=document.createElement('div');
     card.className='compare-card';
-    card.innerHTML='<h4>'+v.user+' — '+v.name+'</h4>'+
-      '<div class="row"><span>Kapitał nominalnie</span><span>'+fmt(s.finalNom)+'</span></div>'+
-      '<div class="row"><span>Kapitał realnie</span><span>'+fmt(s.finalReal)+'</span></div>'+
-      '<div class="row"><span>Emerytura łącznie</span><span>'+fmt(s.totalPension)+'</span></div>'+
-      '<div class="row"><span>Z kapitału prywatnego</span><span>'+fmt(s.monthlyPrivateReal)+'</span></div>'+
-      '<div class="row"><span>Suma wpłat</span><span>'+fmt(s.totalContrib)+'</span></div>'+
-      '<div class="row"><span>Podatki i opłaty</span><span>'+fmt(s.totalTaxesAndFees)+'</span></div>'+
+    card.innerHTML='<h4>'+v.user+' â€” '+v.name+'</h4>'+
+      '<div class="row"><span>KapitaĹ‚ nominalnie</span><span>'+fmt(s.finalNom)+'</span></div>'+
+      '<div class="row"><span>KapitaĹ‚ realnie</span><span>'+fmt(s.finalReal)+'</span></div>'+
+      '<div class="row"><span>Emerytura Ĺ‚Ä…cznie</span><span>'+fmt(s.totalPension)+'</span></div>'+
+      '<div class="row"><span>Z kapitaĹ‚u prywatnego</span><span>'+fmt(s.monthlyPrivateReal)+'</span></div>'+
+      '<div class="row"><span>Suma wpĹ‚at</span><span>'+fmt(s.totalContrib)+'</span></div>'+
+      '<div class="row"><span>Podatki i opĹ‚aty</span><span>'+fmt(s.totalTaxesAndFees)+'</span></div>'+
       '<div class="row"><span>Zwrot PIT z IKZE</span><span>'+fmt(s.totalIkzeTaxRefund||0)+'</span></div>'+
       '<div class="row"><span>Zysk netto</span><span>'+fmt(s.netProfit)+'</span></div>';
     cards.appendChild(card);
@@ -1354,18 +1354,18 @@ function renderComparison(){
   compareChartObj=new Chart(ctx,{
     type:'bar',
     data:{labels:labels,datasets:[
-      {label:'Kapitał nominalnie (zł)',data:dataNom,backgroundColor:'#3b82f6',yAxisID:'y'},
-      {label:'Kapitał realnie (zł)',data:dataReal,backgroundColor:'#10b981',yAxisID:'y'},
-      {label:'Emerytura łącznie (zł/mies.)',data:dataPension,type:'line',borderColor:'#f59e0b',
+      {label:'KapitaĹ‚ nominalnie (zĹ‚)',data:dataNom,backgroundColor:'#3b82f6',yAxisID:'y'},
+      {label:'KapitaĹ‚ realnie (zĹ‚)',data:dataReal,backgroundColor:'#10b981',yAxisID:'y'},
+      {label:'Emerytura Ĺ‚Ä…cznie (zĹ‚/mies.)',data:dataPension,type:'line',borderColor:'#f59e0b',
         backgroundColor:'#f59e0b',borderWidth:2,pointRadius:5,yAxisID:'y1',fill:false}
     ]},
     options:{responsive:true,maintainAspectRatio:false,
-      plugins:{title:{display:true,text:'Porównanie wariantów: kapitał i emerytura',color:'#f8fafc',font:{size:14}},
+      plugins:{title:{display:true,text:'PorĂłwnanie wariantĂłw: kapitaĹ‚ i emerytura',color:'#f8fafc',font:{size:14}},
         legend:{labels:{color:'#cbd5e1'}}},
       scales:{
         x:{ticks:{color:'#94a3b8'},grid:{color:'rgba(255,255,255,0.04)'}},
-        y:{position:'left',ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},grid:{color:'rgba(255,255,255,0.07)'}},
-        y1:{position:'right',ticks:{color:'#f59e0b',callback:v=>v.toLocaleString('pl-PL')+' zł'},grid:{drawOnChartArea:false}}
+        y:{position:'left',ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zĹ‚'},grid:{color:'rgba(255,255,255,0.07)'}},
+        y1:{position:'right',ticks:{color:'#f59e0b',callback:v=>v.toLocaleString('pl-PL')+' zĹ‚'},grid:{drawOnChartArea:false}}
       }}
   });
 }
@@ -1380,10 +1380,10 @@ function calcRetireDate(){
   if(birthStr){
     const birth = new Date(birthStr);
     const retireYear = birth.getFullYear() + retireAge;
-    // Data emerytury = 1. dzień wybranego miesiąca w roku emerytalnym
+    // Data emerytury = 1. dzieĹ„ wybranego miesiÄ…ca w roku emerytalnym
     target = new Date(retireYear, retireMonth - 1, 1, 0, 0, 0);
   } else {
-    // fallback jak wcześniej
+    // fallback jak wczeĹ›niej
     const currentYear = parseInt(val('currentYear')) || 2026;
     const currentAge  = parseInt(val('currentAge'))  || 47;
     const birthYear = currentYear - currentAge;
@@ -1401,7 +1401,7 @@ function updateRetireCounter(){
     year:'numeric', month:'long', day:'numeric'
   });
   const dateEl = document.getElementById('rcDate');
-  if(dateEl) dateEl.textContent = '📅 Planowana data: ' + dateStr;
+  if(dateEl) dateEl.textContent = 'đź“… Planowana data: ' + dateStr;
 
   const diff = target - now;
 
@@ -1413,7 +1413,7 @@ function updateRetireCounter(){
     document.getElementById('rcMinutes').textContent = '0';
     document.getElementById('rcSeconds').textContent = '0';
     const lbl = document.querySelector('#retireCounter .label');
-    if(lbl) lbl.textContent = '🎉 Jesteś na emeryturze!';
+    if(lbl) lbl.textContent = 'đźŽ‰ JesteĹ› na emeryturze!';
     return;
   }
 
@@ -1425,7 +1425,7 @@ function updateRetireCounter(){
   const hour = totalHour % 24;
   const totalDays = Math.floor(totalHour / 24);
 
-  // Kalendarzowe lata / miesiące / dni
+  // Kalendarzowe lata / miesiÄ…ce / dni
   let years = target.getFullYear() - now.getFullYear();
   let months = target.getMonth() - now.getMonth();
   let days = target.getDate() - now.getDate();
@@ -1445,7 +1445,7 @@ function updateRetireCounter(){
   document.getElementById('rcSeconds').textContent = sec;
 }
 
-/* Odświeżaj co sekundę */
+/* OdĹ›wieĹĽaj co sekundÄ™ */
 setInterval(updateRetireCounter, 1000);
 
 /* ================== START ================== */
@@ -1463,9 +1463,11 @@ function calcIkzeRefund(){
   const limit = 12039.60;
   const effectiveAmount = Math.min(amount, limit);
   const refund = effectiveAmount * (pit / 100);
-  document.getElementById('ikzeRefundResult').value = refund.toFixed(0) + ' zł';
+  document.getElementById('ikzeRefundResult').value = refund.toFixed(0) + ' zĹ‚';
 }
 document.addEventListener('DOMContentLoaded', calcIkzeRefund);
 </script>
 </body>
 </html>
+
+
