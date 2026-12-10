@@ -4,7 +4,121 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ModuĹ‚owy Kalkulator Emerytalny i Podatkowy</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>\n    <!-- MARCIN PLATFORM Design System -->\n    <link rel="stylesheet" href="vendor/design-system/css/variables.css" />\n    <link rel="stylesheet" href="vendor/design-system/css/layout.css" />\n    <link rel="stylesheet" href="vendor/design-system/css/components.css" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<!-- MARCIN PLATFORM Design System (centralne źródło stylów) -->
+<link rel="stylesheet" href="vendor/design-system/css/variables.css" />
+<link rel="stylesheet" href="vendor/design-system/css/layout.css" />
+<link rel="stylesheet" href="vendor/design-system/css/components.css" />
+<!-- Firebase Auth (wspólne SSO) + Firebase Realtime Database -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getDatabase, ref, push, remove, onValue, update }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// Konfiguracja Firebase Auth – wartości muszą zostać ustawione (placeholdery zastąpione wdrożeniem)
+const firebaseConfig = {
+  apiKey: '__FIREBASE_API_KEY__',
+  authDomain: '__FIREBASE_AUTH_DOMAIN__',
+  projectId: '__FIREBASE_PROJECT_ID__',
+  appId: '__FIREBASE_APP_ID__',
+};
+
+// Konfiguracja Firebase Realtime Database (dane aplikacji)
+const databaseConfig = {
+  databaseURL: '__FIREBASE_DATABASE_URL__',
+};
+
+const hasFirebaseConfig = !!(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId);
+let auth = null;
+let db = null;
+
+if (hasFirebaseConfig) {
+  const fApp = initializeApp(firebaseConfig);
+  auth = getAuth(fApp);
+  if (databaseConfig.databaseURL && !databaseConfig.databaseURL.includes('__')) {
+    const dbApp = initializeApp({ ...firebaseConfig, databaseURL: databaseConfig.databaseURL }, 'kalkulator-db');
+    db = getDatabase(dbApp);
+  } else {
+    db = getDatabase(fApp);
+  }
+}
+
+const DB_PATH = 'kalkulator_emerytalny_warianty';
+
+window.KALKULATOR_AUTH = {
+  auth,
+  db,
+  hasFirebaseConfig,
+  user: null,
+  isAuthenticated: false,
+  listeners: [],
+
+  async signIn() {
+    if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const result = await signInWithPopup(auth, provider);
+    this.user = result.user;
+    this.isAuthenticated = true;
+    this.notifyListeners();
+    return result.user;
+  },
+
+  async signOut() {
+    if (!auth) throw new Error('Firebase Auth nie jest skonfigurowany.');
+    await signOut(auth);
+    this.user = null;
+    this.isAuthenticated = false;
+    this.notifyListeners();
+  },
+
+  onAuthStateChanged(callback) {
+    this.listeners.push(callback);
+    return () => { this.listeners = this.listeners.filter(l => l !== callback); };
+  },
+
+  notifyListeners() {
+    this.listeners.forEach(cb => cb(this.user));
+  },
+};
+
+if (auth) {
+  onAuthStateChanged(auth, (user) => {
+    window.KALKULATOR_AUTH.user = user;
+    window.KALKULATOR_AUTH.isAuthenticated = !!user;
+    window.KALKULATOR_AUTH.notifyListeners();
+    updateAuthUI();
+  });
+}
+
+function updateAuthUI() {
+  const loginScreen = document.getElementById('loginScreen');
+  const appContent = document.getElementById('appContent');
+  const userDisplay = document.getElementById('authUserDisplay');
+  const configError = document.getElementById('configError');
+
+  if (!hasFirebaseConfig) {
+    if (configError) configError.style.display = 'block';
+    if (loginScreen) loginScreen.style.display = 'none';
+    if (appContent) appContent.style.display = 'none';
+    return;
+  }
+
+  if (window.KALKULATOR_AUTH.isAuthenticated && window.KALKULATOR_AUTH.user) {
+    if (loginScreen) loginScreen.style.display = 'none';
+    if (appContent) appContent.style.display = 'block';
+    if (userDisplay) {
+      userDisplay.textContent = window.KALKULATOR_AUTH.user.displayName || window.KALKULATOR_AUTH.user.email || 'Użytkownik';
+      userDisplay.style.display = 'inline';
+    }
+  } else {
+    if (loginScreen) loginScreen.style.display = 'flex';
+    if (appContent) appContent.style.display = 'none';
+    if (userDisplay) userDisplay.style.display = 'none';
+  }
+}
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, push, remove, onValue, update }
@@ -320,7 +434,39 @@ tr:hover{background:rgba(255,255,255,.03)}
 .empty{color:var(--muted); font-size:.85rem; text-align:center; padding:30px}
 </style>
 </head>
-<body>
+<body class="ms-theme-kalkulator">
+<!-- === EKRAN LOGOWANIA (SSO) === -->
+<div id="loginScreen" style="display:none; position:fixed; inset:0; background:var(--ms-bg-body); z-index:9999; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:var(--ms-spacing-xl);">
+  <div class="card" style="max-width:360px; padding:var(--ms-spacing-xl); text-align:center;">
+    <div style="font-size:3rem; margin-bottom:var(--ms-spacing-md);">💰</div>
+    <h1 class="card-title">Kalkulator Emerytalny</h1>
+    <p class="text-muted" style="margin-bottom:var(--ms-spacing-lg);">Zaloguj się przez Google, aby uzyskać dostęp do swoich wariantów emerytalnych.</p>
+    <div id="kalkulatorConfigError" style="color:var(--ms-error); margin-bottom:var(--ms-spacing-md); font-size:var(--ms-font-size-sm); display:none;">
+      Brak konfiguracji Firebase. Skonfiguruj zmienne __FIREBASE_API_KEY__ itp.
+    </div>
+    <button type="button" id="kalkulatorLoginBtn" class="btn btn-primary btn-block" style="width:100%;">
+      Zaloguj przez Google
+    </button>
+    <p style="margin-top:var(--ms-spacing-sm); font-size:var(--ms-font-size-xs); color:var(--ms-text-muted);">
+      Tylko właściciel konta ma dostęp do tej aplikacji.
+    </p>
+  </div>
+</div>
+
+<!-- === BŁĄD KONFIGURACJI === -->
+<div id="configError" style="display:none; position:fixed; inset:0; background:var(--ms-bg-body); z-index:9999; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:var(--ms-spacing-xl);">
+  <div class="card" style="max-width:480px; padding:var(--ms-spacing-xl); text-align:center; border-color:var(--ms-error);">
+    <div style="font-size:3rem; color:var(--ms-error); margin-bottom:var(--ms-spacing-md);">⚠</div>
+    <h2 class="card-title" style="color:var(--ms-error);">Brak konfiguracji Firebase</h2>
+    <p style="margin-bottom:var(--ms-spacing-md);">Aplikacja wymaga skonfigurowania Firebase Auth (wspólne SSO MARCIN PLATFORM).</p>
+    <p style="font-size:var(--ms-font-size-xs); color:var(--ms-text-muted); margin-bottom:var(--ms-spacing-lg);">
+      Ustaw zmienne __FIREBASE_API_KEY__, __FIREBASE_AUTH_DOMAIN__, __FIREBASE_PROJECT_ID__, __FIREBASE_APP_ID__, __FIREBASE_DATABASE_URL__ w kodzie lub w pliku konfiguracyjnym.
+    </p>
+  </div>
+</div>
+
+<!-- === ZAWARTOŚĆ APLIKACJI (ukryta do momentu zalogowania) === -->
+<div id="appContent" style="display:none;">
 <div class="container">
   <header>
     <div>
@@ -1466,7 +1612,88 @@ function calcIkzeRefund(){
   document.getElementById('ikzeRefundResult').value = refund.toFixed(0) + ' zĹ‚';
 }
 document.addEventListener('DOMContentLoaded', calcIkzeRefund);
+
+// === LOGOWANIE / WYLOGOWYWANIE (SSO) ===
+const kalkulatorLoginBtn = document.getElementById('kalkulatorLoginBtn');
+const kalkulatorLogoutBtn = null; // dodamy poniżej
+const kalkulatorConfigError = document.getElementById('kalkulatorConfigError');
+
+if (kalkulatorLoginBtn) {
+  kalkulatorLoginBtn.addEventListener('click', async () => {
+    try {
+      await window.KALKULATOR_AUTH.signIn();
+    } catch (err) {
+      console.error('[Kalkulator] Błąd logowania:', err);
+      alert('Błąd logowania: ' + err.message);
+    }
+  });
+}
+
+// Pokaż błąd konfiguracji jeśli brak Firebase
+if (!window.KALKULATOR_AUTH.hasFirebaseConfig && kalkulatorConfigError) {
+  kalkulatorConfigError.style.display = 'block';
+}
+
+// Nasłuchuj zmian stanu uwierzytelnienia
+if (window.KALKULATOR_AUTH.auth) {
+  window.KALKULATOR_AUTH.onAuthStateChanged((user) => {
+    const logoutBtn = document.getElementById('kalkulatorLogoutBtn');
+    if (user) {
+      if (kalkulatorLoginBtn) kalkulatorLoginBtn.style.display = 'none';
+      if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+    } else {
+      if (kalkulatorLoginBtn) kalkulatorLoginBtn.style.display = 'inline-flex';
+      if (logoutBtn) logoutBtn.style.display = 'none';
+    }
+  });
+}
+
+// === ZABEZPIECZENIE: wymagaj uwierzytelnienia przed operacjami na danych ===
+function requireAuth(operationName) {
+  if (!window.KALKULATOR_AUTH.isAuthenticated || !window.KALKULATOR_AUTH.user) {
+    throw new Error(`Wymagane zalogowanie dla operacji: ${operationName}`);
+  }
+  return window.KALKULATOR_AUTH.user;
+}
+
+// Patch cloudSaveVariant aby wymagała uwierzytelnienia
+const _cloudSaveVariant = window.cloudSaveVariant;
+window.cloudSaveVariant = async function(entry) {
+  requireAuth('cloudSaveVariant');
+  // Dodaj UID użytkownika do wpisu
+  if (window.KALKULATOR_AUTH.user) {
+    entry.uid = window.KALKULATOR_AUTH.user.uid;
+    entry.email = window.KALKULATOR_AUTH.user.email;
+  }
+  return _cloudSaveVariant.call(this, entry);
+};
+
+// Patch cloudDeleteVariant aby wymagała uwierzytelnienia
+const _cloudDeleteVariant = window.cloudDeleteVariant;
+window.cloudDeleteVariant = async function(id) {
+  requireAuth('cloudDeleteVariant');
+  return _cloudDeleteVariant.call(this, id);
+};
+
 </script>
+
+  <!-- Przycisk wylogowania w nagłówku -->
+  <div style="position:fixed; top:var(--ms-spacing-sm); right:var(--ms-spacing-sm); z-index:1000; display:flex; gap:var(--ms-spacing-sm); align-items:center;">
+    <span id="authUserDisplay" style="font-size:var(--ms-font-size-xs); color:var(--ms-text-muted); display:none;"></span>
+    <button type="button" id="kalkulatorLogoutBtn" class="btn btn-danger btn-sm" style="display:none;">Wyloguj</button>
+  </div>
+  <script>
+    document.getElementById('kalkulatorLogoutBtn')?.addEventListener('click', async () => {
+      try {
+        await window.KALKULATOR_AUTH.signOut();
+      } catch (err) {
+        console.error('[Kalkulator] Błąd wylogowania:', err);
+        alert('Błąd wylogowania: ' + err.message);
+      }
+    });
+  </script>
+
+</div>
 </body>
 </html>
 
