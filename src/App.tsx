@@ -4,7 +4,10 @@ import { useCalculation } from './hooks/useCalculation';
 import { LoginScreen } from './components/LoginScreen';
 import { initPortalBridge } from './integration/portal-bridge';
 import { firebaseService } from './services/firebase';
-import { DB_PATH, subscribeToCollection } from './services/database';
+import { DB_PATH, subscribeToCollection, getOnce, pushEntry, updateEntry, removeEntry } from './services/database';
+import { CalcPage } from './pages/CalcPage';
+import { ProfilesPage } from './pages/ProfilesPage';
+import { ComparePage } from './pages/ComparePage';
 import './styles/index.css';
 
 export function App() {
@@ -33,6 +36,39 @@ export function App() {
       setStatus({ state: 'online', text: 'Połączono z chmurą · dane na żywo' });
     });
     return unsubscribe;
+  }, []);
+
+  const saveVariant = useCallback(async (name: string) => {
+    if (!user) return;
+    const entry: any = {
+      user: user.email,
+      name,
+      state: inputs,
+      summary: result,
+      savedAt: new Date().toISOString(),
+      email: user.email,
+    };
+    try {
+      await pushEntry(DB_PATH, entry);
+    } catch (err) {
+      console.error('[Kalkulator] Błąd zapisu wariantu:', err);
+    }
+  }, [user, inputs, result]);
+
+  const loadVariant = useCallback(async (entry: any) => {
+    Object.keys(entry.state).forEach((key) => {
+      setInput(key as any, entry.state[key]);
+    });
+    recalc();
+    setActiveTab('calc');
+  }, [setInput, recalc]);
+
+  const deleteVariant = useCallback(async (id: string) => {
+    try {
+      await removeEntry(DB_PATH, id);
+    } catch (err) {
+      console.error('[Kalkulator] Błąd usuwania wariantu:', err);
+    }
   }, []);
 
   return (
@@ -94,9 +130,23 @@ export function App() {
                 📊 Porównanie wariantów
               </button>
             </div>
-            {activeTab === 'calc' && <CalcPage inputs={inputs} result={result} recalc={recalc} setInput={setInput} online={online} entries={entries} />}
-            {activeTab === 'profiles' && <ProfilesPage entries={entries} />}
-            {activeTab === 'compare' && <ComparePage entries={entries} />}
+            {activeTab === 'calc' && (
+              <CalcPage
+                inputs={inputs}
+                result={result}
+                recalc={recalc}
+                setInput={setInput}
+                online={online}
+                entries={entries}
+                saveVariant={saveVariant}
+              />
+            )}
+            {activeTab === 'profiles' && (
+              <ProfilesPage entries={entries} onLoad={loadVariant} onDelete={deleteVariant} />
+            )}
+            {activeTab === 'compare' && (
+              <ComparePage entries={entries} onLoad={loadVariant} />
+            )}
           </div>
           <div
             style={{
@@ -120,28 +170,3 @@ export function App() {
   );
 }
 
-// Placeholder pages – full implementation continues below
-function CalcPage({ inputs, result, recalc, setInput, online, entries }: any) {
-  return (
-    <div className="tab-panel active" id="tab-calc">
-      <h2>Kalkulator – trwa wdrożenie pełnej logiki</h2>
-      <p>Moduły obliczeniowe gotowe w src/data/calculation. Interfejs w budowie.</p>
-    </div>
-  );
-}
-function ProfilesPage({ entries }: any) {
-  return (
-    <div className="tab-panel" id="tab-profiles">
-      <h2>Zapisane warianty</h2>
-      <p>{entries.length} wariantów w bazie.</p>
-    </div>
-  );
-}
-function ComparePage({ entries }: any) {
-  return (
-    <div className="tab-panel" id="tab-compare">
-      <h2>Porównanie wariantów</h2>
-      <p>{entries.length} wariantów dostępnych do porównania.</p>
-    </div>
-  );
-}

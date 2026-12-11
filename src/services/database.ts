@@ -82,4 +82,5 @@ export function subscribeToCollection(
 }
 
 export { rtdbRef, push, remove, onValue, update };
+export { getOnce, pushEntry, updateEntry, removeEntry };
 export { firebaseService };
