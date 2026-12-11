@@ -12,7 +12,7 @@
 <!-- Firebase Auth (wspólne SSO) + Firebase Realtime Database -->
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { getDatabase, ref, push, remove, onValue, update }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
@@ -129,6 +129,18 @@ if (auth) {
       if (!res.ok) throw new Error('Nie można ustanowić sesji SSO.');
       return await res.json();
     },
+    // Wystawia Firebase Custom Token dla projektu monopoly-go-c374f na podstawie
+    // centralnej sesji SSO. Aplikacja wywołuje signInWithCustomToken(token), aby
+    // utworzyć lokalną sesję Auth i uzyskać dostęp do własnej bazy RTDB
+    // (kalkulator_emerytalny_warianty).
+    async customToken() {
+      const res = await this.request('/api/session/custom-token', {
+        method: 'POST',
+        body: JSON.stringify({ projectId: 'monopoly-go-c374f' }),
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    },
     async logout() {
       try { await this.request('/api/session/logout', { method: 'POST' }); } catch (e) { /* ignore */ }
       try { await this.request('/api/session/global-logout', { method: 'POST' }); } catch (e) { /* ignore */ }
@@ -140,6 +152,20 @@ if (auth) {
   (async function bootstrapSession() {
     const session = await window.KALKULATOR_SSO.verify().catch(() => null);
     if (session && session.user) {
+      const ct = await window.KALKULATOR_SSO.customToken().catch(() => null);
+      if (ct?.customToken && auth) {
+        try {
+          const userCred = await signInWithCustomToken(auth, ct.customToken);
+          window.KALKULATOR_AUTH.user = userCred.user;
+          window.KALKULATOR_AUTH.isAuthenticated = true;
+          window.KALKULATOR_AUTH.notifyListeners();
+          updateAuthUI();
+          return;
+        } catch (e) {
+          console.warn('[Kalkulator] signInWithCustomToken nieudany:', e.message);
+        }
+      }
+      // Fallback: sesja SSO bez lokalnego tokena Firebase.
       window.KALKULATOR_AUTH.isAuthenticated = true;
       window.KALKULATOR_AUTH.user = {
         uid: session.user.uid,
@@ -256,11 +282,16 @@ window.cloudLoadVariant = function(id) {
 </script>
 <style>
 :root{
-  --bg:#0b1120; --card:#151f32; --card-active:#1b2842; --border:#2a3954;
-  --text:#f1f5f9; --muted:#94a3b8; --blue:#3b82f6; --green:#10b981;
-  --amber:#f59e0b; --red:#ef4444; --purple:#a855f7;
+  --kb-bg:#0b1120; --kb-card:#151f32; --kb-border:#2a3954; --kb-text:#f1f5f9;
+  --kb-muted:#94a3b8; --kb-blue:#3b82f6; --kb-green:#10b981; --kb-amber:#f59e0b;
+  --kb-red:#ef4444; --kb-purple:#a855f7;
+  --bg: var(--kb-bg); --card: var(--kb-card); --border: var(--kb-border);
+  --text: var(--kb-text); --muted: var(--kb-muted); --blue: var(--kb-blue);
+  --green: var(--kb-green); --amber: var(--kb-amber); --red: var(--kb-red);
+  --purple: var(--kb-purple);
 }
-*{box-sizing:border-box;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+body{font-family:"Inter", var(--ms-font-family);
 body{
   background-color:#0b1120;
   background-image:url('https://raw.githubusercontent.com/marcink0408-hue/KALKULATOR-EMERYTALNY/main/zus.webp');
