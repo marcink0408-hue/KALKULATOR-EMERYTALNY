@@ -67,19 +67,50 @@ window.KALKULATOR_AUTH = {
     provider.setCustomParameters({ prompt: 'select_account' });
     const result = await signInWithPopup(auth, provider);
     const OWNER_EMAIL = 'marcink0408@gmail.com';
-    if (result.user.email !== OWNER_EMAIL) {
+    if (result.user.email !== OWNER_EMAIL || result.user.email_verified !== true) {
       await signOut(auth);
-      throw new Error('Nieuprawnione konto. Tylko właściciel może korzystać z ekosystemu.');
+      throw new Error('Nieuprawnione konto. Tylko właściciel z zweryfikowanym e-mailem może korzystać z ekosystemu.');
     }
     this.user = result.user;
     this.isAuthenticated = true;
     this.notifyListeners();
     // Ustanów sesję SSO w backendzie (idToken) do globalnego wylogowania (revokeRefreshTokens).
     try {
-      const token = await result.user.getIdToken();
-      if (token) await window.KALKULATOR_SSO.login(token);
+      const idToken = await result.user.getIdToken();
+      if (idToken) await window.KALKULATOR_SSO.login(idToken);
+      // Uwierzytelnienie w projekcie monopoly-go-c374f (RTDB) poprzez niestandardowy token Firebase,
+      // ponieważ token z projektu marcin-dom nie autoryzuje dostępu do innego projektu Firebase.
+      try {
+        await this.authenticateDbProject(idToken);
+      } catch (e) { console.warn('[Kalkulator] Uwierzytelnienie bazy danych:', e.message); }
     } catch {}
     return result.user;
+  },
+
+  // Wymienia Firebase ID token (projekt marcin-dom) na Firebase Custom Token dla projektu
+  // monopoly-go-c374f i loguje się w tym projekcie, aby reguły RTDB (auth != null) działały.
+  async authenticateDbProject(idToken) {
+    if (!window.KALKULATOR_SSO.backendUrl) return;
+    const res = await fetch(window.KALKULATOR_SSO.backendUrl + '/api/session/custom-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken, projectId: 'monopoly-go-c374f' }),
+    });
+    if (!res.ok) throw new Error('Custom token nie został wystawiony: ' + res.status);
+    const data = await res.json();
+    if (!data || !data.customToken) throw new Error('Brak custom tokena w odpowiedzi.');
+    const dbConfig = {
+      apiKey: firebaseConfig.apiKey,
+      authDomain: firebaseConfig.authDomain,
+      databaseURL: '', // uzupełnić ręcznie: URL RTDB projektu monopoly-go-c374f
+      projectId: 'monopoly-go-c374f',
+      appId: firebaseConfig.appId,
+    };
+    const dbApp = initializeApp(dbConfig, 'kalkulator-db');
+    const dbAuth = getAuth(dbApp);
+    await signInWithCustomToken(dbAuth, data.customToken);
+    this.dbApp = dbApp;
+    this.dbAuth = dbAuth;
   },
 
   async signOut() {
@@ -88,9 +119,13 @@ window.KALKULATOR_AUTH = {
       const token = await this.user?.getIdToken();
       await window.KALKULATOR_SSO.logout(token);
     } catch {}
+    // Wyloguj również z uwierzytelnionego projektu bazy danych (monopoly-go-c374f).
+    try { if (this.dbAuth) await signOut(this.dbAuth); } catch {}
     await signOut(auth);
     this.user = null;
     this.isAuthenticated = false;
+    this.dbApp = null;
+    this.dbAuth = null;
     this.notifyListeners();
   },
 
@@ -107,7 +142,7 @@ window.KALKULATOR_AUTH = {
 if (auth) {
   const OWNER_EMAIL = 'marcink0408@gmail.com';
   onAuthStateChanged(auth, (user) => {
-    if (user && user.email !== OWNER_EMAIL) {
+    if (user && (user.email !== OWNER_EMAIL || user.email_verified !== true)) {
       signOut(auth).catch(() => {});
       window.KALKULATOR_AUTH.user = null;
       window.KALKULATOR_AUTH.isAuthenticated = false;
@@ -116,7 +151,7 @@ if (auth) {
       return;
     }
     window.KALKULATOR_AUTH.user = user;
-    window.KALKULATOR_AUTH.isAuthenticated = !!user;
+    window.KALKULATOR_AUTH.isAuthenticated = !!user && user.email_verified === true;
     window.KALKULATOR_AUTH.notifyListeners();
     updateAuthUI();
   });
@@ -189,7 +224,7 @@ function updateAuthUI() {
   }
 
   const OWNER_EMAIL = 'marcink0408@gmail.com';
-  const isOwner = window.KALKULATOR_AUTH.user && window.KALKULATOR_AUTH.user.email === OWNER_EMAIL;
+  const isOwner = window.KALKULATOR_AUTH.user && window.KALKULATOR_AUTH.user.email === OWNER_EMAIL && window.KALKULATOR_AUTH.user.email_verified === true;
   if (window.KALKULATOR_AUTH.isAuthenticated && window.KALKULATOR_AUTH.user && isOwner) {
     if (loginScreen) loginScreen.style.display = 'none';
     if (appContent) appContent.style.display = 'block';
@@ -209,15 +244,20 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getDatabase, ref, push, remove, onValue, update }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  databaseURL: '',
-  projectId: '',
-  appId: '',
-};
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
+// Używa uwierzytelnionego dbApp (custom token dla monopoly-go-c374f) jeśli dostępny,
+// w przeciwnym razie inicjalizuje własną (nieuwierzytelnioną) instancję – reguły RTDB odrzucą dostęp.
+let dbApp = window.KALKULATOR_AUTH && window.KALKULATOR_AUTH.dbApp;
+if (!dbApp) {
+  const firebaseConfig = {
+    apiKey: '',
+    authDomain: '',
+    databaseURL: '',
+    projectId: '',
+    appId: '',
+  };
+  dbApp = initializeApp(firebaseConfig);
+}
+const db = getDatabase(dbApp);
 const DB_PATH = 'kalkulator_emerytalny_warianty';
 
 window.variants = [];
