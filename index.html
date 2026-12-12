@@ -3,12 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="favicon.ico" />
 <title>Modułowy Kalkulator Emerytalny i Podatkowy</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getDatabase, ref, push, remove, onValue, update }
   from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+import { getAuth, signInAnonymously }
+  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBEtK6o8FZp77jirfXeHM-pnVtsMATr3-g",
@@ -21,14 +24,16 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+const auth = getAuth(app);
 const DB_PATH = 'kalkulator_emerytalny_warianty';
 
 window.variants = [];
 window.online = false;
 window.dataLoaded = false;
 
-const listenRef = ref(db, DB_PATH);
-onValue(listenRef, snap => {
+signInAnonymously(auth).then(() => {
+  const listenRef = ref(db, DB_PATH);
+  onValue(listenRef, snap => {
   window.variants = [];
   const val = snap.val();
   if (val) {
@@ -44,6 +49,10 @@ onValue(listenRef, snap => {
 }, err => {
   window.online = false;
   setCloudStatus(false, err.message);
+  });
+}).catch((err) => {
+  console.error('Błąd logowania anonimowego:', err);
+  setCloudStatus(false, 'Błąd uwierzytelnienia: ' + err.message);
 });
 
 function setCloudStatus(ok, msg) {
