@@ -22,7 +22,7 @@ class AuthService {
 
   private get isAuthenticated(): boolean {
     const user = firebaseService.auth?.currentUser;
-    return !!user && user.email === OWNER_EMAIL && user.email_verified === true;
+    return !!user && user.email === OWNER_EMAIL && user.emailVerified === true;
   }
 
   async signIn(): Promise<User> {
@@ -36,7 +36,7 @@ class AuthService {
     const result = await firebaseService.signInWithGoogle(provider);
     const user = result;
 
-    if (user.email !== OWNER_EMAIL || user.email_verified !== true) {
+    if (user.email !== OWNER_EMAIL || user.emailVerified !== true) {
       await firebaseService.signOut();
       throw new Error(
         'Nieuprawnione konto. Tylko właściciel z zweryfikowanym e-mailem może korzystać z ekosystemu.'
@@ -100,7 +100,7 @@ class AuthService {
   }
 
   isOwner(user: User | null): boolean {
-    return !!user && user.email === OWNER_EMAIL && user.email_verified === true;
+    return !!user && user.email === OWNER_EMAIL && user.emailVerified === true;
   }
 }
 
