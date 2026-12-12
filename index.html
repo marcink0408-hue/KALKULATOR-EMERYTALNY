@@ -3,75 +3,60 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="favicon.ico" />
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <title>Modułowy Kalkulator Emerytalny i Podatkowy</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getDatabase, ref, push, remove, onValue, update }
-  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
-import { getAuth, signInAnonymously }
-  from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyBEtK6o8FZp77jirfXeHM-pnVtsMATr3-g",
-  authDomain: "monopoly-go-c374f.firebaseapp.com",
-  databaseURL: "https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "monopoly-go-c374f",
-  storageBucket: "monopoly-go-c374f.firebasestorage.app",
-  messagingSenderId: "742516847762",
-  appId: "1:742516847762:web:63310d925413276fe1624b"
-};
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
-const auth = getAuth(app);
-const DB_PATH = 'kalkulator_emerytalny_warianty';
-
+/* ===== LOKALNE WARIANTY (localStorage, bez Firebase) ===== */
 window.variants = [];
-window.online = false;
-window.dataLoaded = false;
-
-signInAnonymously(auth).then(() => {
-  const listenRef = ref(db, DB_PATH);
-  onValue(listenRef, snap => {
-  window.variants = [];
-  const val = snap.val();
-  if (val) {
-    Object.keys(val).forEach(k => {
-      window.variants.push({ ...val[k], id: k });
-    });
-  }
-  window.dataLoaded = true;
-  window.online = true;
-  setCloudStatus(true);
-  if (typeof refreshSavedList === 'function') refreshSavedList();
-  if (typeof refreshCompareList === 'function') refreshCompareList();
-}, err => {
-  window.online = false;
-  setCloudStatus(false, err.message);
-  });
-}).catch((err) => {
-  console.error('Błąd logowania anonimowego:', err);
-  setCloudStatus(false, 'Błąd uwierzytelnienia: ' + err.message);
-});
+window.dataLoaded = true;
 
 function setCloudStatus(ok, msg) {
   const el = document.getElementById('cloudStatus');
   if (!el) return;
   el.innerHTML = ok
-    ? '☁️ <span style="color:#34d399">Połączono z chmurą · dane na żywo</span>'
-    : '☁️ <span style="color:#f87171">Offline: ' + (msg || 'brak połączenia') + '</span>';
+    ? '💾 <span style="color:#34d399">Lokalne · warianty w localStorage</span>'
+    : '💾 <span style="color:#f87171">Błąd localStorage: ' + (msg || 'brak dostępu') + '</span>';
 }
 
+const LS_VARIANTS = 'kalkulator_variants';
+
+function loadVariantsFromLS() {
+  try {
+    const raw = localStorage.getItem(LS_VARIANTS);
+    if (raw) {
+      window.variants = JSON.parse(raw);
+    }
+  } catch (e) {
+    console.error('Błąd odczytu localStorage:', e);
+    window.variants = [];
+  }
+  setCloudStatus(true);
+  if (typeof refreshSavedList === 'function') refreshSavedList();
+  if (typeof refreshCompareList === 'function') refreshCompareList();
+}
+
+function saveVariantsToLS() {
+  try {
+    localStorage.setItem(LS_VARIANTS, JSON.stringify(window.variants));
+  } catch (e) {
+    console.error('Błąd zapisu localStorage:', e);
+    setCloudStatus(false, e.message);
+  }
+}
+
+loadVariantsFromLS();
+
 window.cloudSaveVariant = async function(entry) {
-  if (!window.online) { alert('Brak połączenia z chmurą'); return false; }
   try {
     const existing = window.variants.find(v => v.user === entry.user && v.name === entry.name);
     if (existing) {
-      await update(ref(db, DB_PATH + '/' + existing.id), entry);
+      Object.assign(existing, entry);
     } else {
-      await push(ref(db, DB_PATH), entry);
+      entry.id = Date.now().toString() + '_' + Math.random().toString(36).slice(2);
+      window.variants.push(entry);
     }
+    saveVariantsToLS();
     return true;
   } catch (e) {
     alert('Błąd zapisu: ' + e.message);
@@ -80,9 +65,9 @@ window.cloudSaveVariant = async function(entry) {
 };
 
 window.cloudDeleteVariant = async function(id) {
-  if (!window.online) { alert('Brak połączenia z chmurą'); return; }
   try {
-    await remove(ref(db, DB_PATH + '/' + id));
+    window.variants = window.variants.filter(v => v.id !== id);
+    saveVariantsToLS();
   } catch (e) {
     alert('Błąd usuwania: ' + e.message);
   }
@@ -727,11 +712,11 @@ tr:hover{background:rgba(255,255,255,.03)}
       <input type="text" id="userName" placeholder="np. Jan" value="Jan">
       <label>Nazwa wariantu:</label>
       <input type="text" id="variantName" placeholder="np. Zbalansowany">
-      <button class="btn" onclick="saveVariant()">💾 Zapisz wariant (chmura)</button>
+      <button class="btn" onclick="saveVariant()">💾 Zapisz wariant (lokalnie)</button>
       <button class="btn secondary" onclick="refreshSavedList()">🔄 Odśwież</button>
     </div>
     <div class="section-box">
-      <h2 class="section-title">📁 Zapisane warianty (Firebase Realtime Database)</h2>
+      <h2 class="section-title">📁 Zapisane warianty (localStorage)</h2>
       <div id="savedList" class="saved-list"><div class="empty">Ładowanie…</div></div>
     </div>
     <div class="section-box">
@@ -739,7 +724,7 @@ tr:hover{background:rgba(255,255,255,.03)}
       <p style="font-size:.85rem;color:var(--muted);margin:0">
         Wpisz nazwę użytkownika i nazwę wariantu, ustaw parametry w zakładce <strong>Kalkulator</strong>, a następnie kliknij <strong>Zapisz wariant (chmura)</strong>.
         Możesz zapisać wiele wariantów dla jednego użytkownika oraz wiele wariantów dla różnych użytkowników.
-        Dane są synchronizowane w czasie rzeczywistym przez Firebase — widać je na każdym urządzeniu.
+        Dane są zapisywane w localStorage przeglądarki — widoczne tylko na tym urządzeniu i w tej przeglądarce.
       </p>
     </div>
   </div>
@@ -1279,7 +1264,7 @@ async function saveVariant(){
 
 function refreshSavedList(){
   const box = $('savedList');
-  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie z chmury…</div>'; return; }
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie lokalnie…</div>'; return; }
   if(!window.variants.length){ box.innerHTML='<div class="empty">Brak zapisanych wariantów.</div>'; return; }
   box.innerHTML='';
   window.variants.forEach(v=>{
@@ -1304,14 +1289,14 @@ function loadVariant(id){
 }
 
 async function deleteVariant(id){
-  if(!confirm('Usunąć ten wariant z chmury?')) return;
+  if(!confirm('Usunąć ten wariant lokalnie?')) return;
   await window.cloudDeleteVariant(id);
 }
 
 /* ================== PORÓWNANIE ================== */
 function refreshCompareList(){
   const box=$('compareList');
-  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie z chmury…</div>'; return; }
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie lokalnie…</div>'; return; }
   if(!window.variants.length){ box.innerHTML='<div class="empty">Brak wariantów. Zapisz co najmniej dwa w zakładce „Warianty”.</div>'; return; }
   box.innerHTML='';
   window.variants.forEach(v=>{
