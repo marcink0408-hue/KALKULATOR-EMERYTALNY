@@ -1,8 +1,24 @@
 export class SsoService {
   backendUrl: string;
+  private _csrfToken: string | null = null;
 
-  constructor(backendUrl = '') {
+  constructor(backendUrl = 'https://marcin-platform-sso.onrender.com') {
     this.backendUrl = backendUrl;
+  }
+
+  private async ensureCsrfToken(): Promise<string | null> {
+    if (this._csrfToken) return this._csrfToken;
+    try {
+      const res = await fetch(this.backendUrl + '/api/session/csrf-token', {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this._csrfToken = (data as { csrfToken?: string }).csrfToken || null;
+      }
+    } catch { /* ignore */ }
+    return this._csrfToken;
   }
 
   async request(path: string, idToken?: string, opts: RequestInit = {}): Promise<Response> {
@@ -14,8 +30,14 @@ export class SsoService {
     };
     if (idToken) headers['Authorization'] = 'Bearer ' + idToken;
 
+    const isPost = (opts.method || 'GET').toUpperCase() === 'POST';
+    if (isPost) {
+      const token = await this.ensureCsrfToken();
+      if (token) headers['X-CSRF-Token'] = token;
+    }
+
     const res = await fetch(this.backendUrl + path, {
-      credentials: 'omit',
+      credentials: 'include',
       headers,
       ...opts,
     });
@@ -47,4 +69,4 @@ export class SsoService {
   }
 }
 
-export const ssoService = new SsoService();
+export const ssoService = new SsoService('https://marcin-platform-sso.onrender.com');
