@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalkulator Dywidendowy — urealniony 2027</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 1400px; margin: 2rem auto; padding: 0 1rem; }
+        .tabs { display: flex; gap: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid #ccc; padding-bottom: 0.5rem; }
+        .tabs button { padding: 0.5rem 1rem; cursor: pointer; border: 1px solid #ccc; background: #f5f5f5; border-radius: 4px; }
+        .tabs button.active { background: #007bff; color: white; border-color: #007bff; }
+        .panel { display: none; }
+        .panel.active { display: block; }
+        .input-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.8rem; margin-bottom: 1.5rem; }
+        .input-grid label { display: flex; flex-direction: column; font-size: 0.85rem; }
+        .input-grid input, .input-grid select { padding: 0.35rem; margin-top: 0.15rem; border: 1px solid #ccc; border-radius: 4px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 1rem; }
+        th, td { border: 1px solid #ddd; padding: 0.3rem; text-align: right; white-space: nowrap; }
+        th { background: #f0f0f0; position: sticky; top: 0; }
+        .table-wrap { max-height: 600px; overflow: auto; }
+        .summary { background: #e9f7ef; padding: 1rem; border-radius: 8px; margin: 1rem 0; line-height: 1.6; }
+        .summary .big { font-size: 1.15rem; font-weight: 700; }
+        .note { background: #fff3cd; padding: 0.8rem; border-radius: 6px; font-size: 0.85rem; margin-bottom: 1rem; border-left: 4px solid #ffc107; }
+    </style>
+</head>
+<body>
+
+<h1>Kalkulator Dywidendowy — urealniony 2027</h1>
+
+<div class="note">
+    <strong>Urealnione założenia (2026–2027):</strong> S&P 500 stopa dywidendy ~1%, arystokraci ~2,2%, wzrost dywidendy ~6,4%, stopa zwrotu akcji ~8,3% (bez dywidendy), inflacja ~3,3%.<br>
+    <strong>Uwaga:</strong> stopa dywidendy 1% jest realistyczna dla szerokiego rynku S&P 500. Jeśli symulujesz portfel arystokratów dywidendowych (np. S&P 500 Dividend Aristocrats), ustaw <strong>2,2%</strong> lub więcej.
+</div>
+
+<div class="tabs">
+    <button id="tab-btn-zycie" class="active" onclick="switchTab('zycie')">Życie z dywidend (Model ogólny)</button>
+    <button id="tab-btn-arystokrata" onclick="switchTab('arystokrata')">Wolny Arystokrata (Portfel)</button>
+</div>
+
+<!-- ========== PANEL 1: ŻYCIE Z DYWIDEND ========== -->
+<div id="panel-zycie" class="panel active">
+    <h2>Model ogólny „Życie z dywidend" — pełne formuły</h2>
+    <div class="input-grid">
+        <label>Kwota startowa (zł) <input type="number" id="z_start" value="10000" step="1000"></label>
+        <label>Roczne dopłaty (zł) <input type="number" id="z_doplata" value="6000" step="1000"></label>
+        <label>Startowa stopa dywidendy (%) <input type="number" id="z_stopa_dyw" value="1.0" step="0.1"></label>
+        <label>Roczna stopa zwrotu - akcje (%) <input type="number" id="z_stopa_zwrotu" value="8.3" step="0.1"></label>
+        <label>Roczny wzrost dywidend (%) <input type="number" id="z_wzrost_dyw" value="6.4" step="0.1"></label>
+        <label>Podatek (%) <input type="number" id="z_podatek" value="19" step="1"></label>
+        <label>Czy uwzględnić podatek? 
+            <select id="z_czy_podatek"><option value="TAK" selected>TAK</option><option value="NIE">NIE</option></select>
+        </label>
+        <label>Czy reinwestować dywidendy? 
+            <select id="z_czy_reinwest"><option value="TAK" selected>TAK</option><option value="NIE">NIE</option></select>
+        </label>
+        <label>Horyzont inwestycji (lata) <input type="number" id="z_horyzont" value="25" step="1"></label>
+        <label>Zakładana inflacja (%) <input type="number" id="z_inflacja" value="3.3" step="0.1"></label>
+    </div>
+    <button onclick="obliczZycie()">Oblicz</button>
+    <div id="z_wynik_summary" class="summary"></div>
+    <div class="table-wrap">
+        <table id="z_tabela">
+            <thead>
+                <tr>
+                    <th>Rok</th>
+                    <th>Wartość portfela (początek)</th>
+                    <th>Dywidendy brutto</th>
+                    <th>Stopa dywidendy</th>
+                    <th>Stopa do ceny zakupu</th>
+                    <th>Wartość portfela (koniec)</th>
+                    <th>Wzrost kursu</th>
+                    <th>Dywidendy netto</th>
+                    <th>Dopłata</th>
+                    <th>Skumul. wpłaty</th>
+                    <th>Skumul. wzrost kursu</th>
+                    <th>Skumul. dywidendy netto</th>
+                    <th>Inflacja skumul.</th>
+                    <th>Wartość realna</th>
+                </tr>
+            </thead>
+            <tbody id="z_tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ========== PANEL 2: WOLNY ARYSTOKRATA ========== -->
+<div id="panel-arystokrata" class="panel">
+    <h2>Model portfela „Wolny Arystokrata" — pełne formuły</h2>
+    <div class="input-grid">
+        <label>Zainwestowany kapitał (zł) <input type="number" id="a_kapital" value="10000" step="1000"></label>
+        <label>Roczna dopłata (zł) <input type="number" id="a_doplata" value="0" step="1000"></label>
+        <label>Podatek „Belka" (%) <input type="number" id="a_podatek" value="19" step="1"></label>
+    </div>
+    <h3>Portfel (ścieżka główna)</h3>
+    <div class="input-grid">
+        <label>Aktualna stopa dywidendy (%) <input type="number" id="a_stopa_portfel" value="2.2" step="0.1"></label>
+        <label>Wzrost dywidendy (%) <input type="number" id="a_wzrost_dyw_portfel" value="6.4" step="0.1"></label>
+        <label>Wzrost ceny akcji (%) <input type="number" id="a_wzrost_ceny_portfel" value="8.3" step="0.1"></label>
+    </div>
+    <h3>MSFT (ścieżka równoległa)</h3>
+    <div class="input-grid">
+        <label>Aktualna stopa dywidendy MSFT (%) <input type="number" id="a_stopa_msft" value="0.78" step="0.01"></label>
+        <label>Wzrost dywidendy MSFT (%) <input type="number" id="a_wzrost_dyw_msft" value="10" step="0.1"></label>
+        <label>Wzrost ceny akcji MSFT (%) <input type="number" id="a_wzrost_ceny_msft" value="10" step="0.1"></label>
+    </div>
+    <button onclick="obliczArystokrata()">Oblicz</button>
+    <div id="a_wynik_summary" class="summary"></div>
+    <div class="table-wrap">
+        <table id="a_tabela">
+            <thead>
+                <tr>
+                    <th>Rok</th>
+                    <th>Zainwestowane</th>
+                    <th>Dyw. netto % (Portfel)</th>
+                    <th>Dyw./akcję (Portfel)</th>
+                    <th>Dyw. rocznie (Portfel)</th>
+                    <th>Cena akcji (Portfel)</th>
+                    <th>Liczba akcji (Portfel)</th>
+                    <th>Kapitał reinvest (Portfel)</th>
+                    <th>Kapitał koniec roku (Portfel)</th>
+                    <th>Yield on Cost (Portfel)</th>
+                    <th>Dyw. netto % (MSFT)</th>
+                    <th>Dyw./akcję (MSFT)</th>
+                    <th>Dyw. rocznie (MSFT)</th>
+                    <th>Cena akcji (MSFT)</th>
+                    <th>Liczba akcji (MSFT)</th>
+                    <th>Kapitał reinvest (MSFT)</th>
+                    <th>Kapitał koniec roku (MSFT)</th>
+                    <th>Yield on Cost (MSFT)</th>
+                </tr>
+            </thead>
+            <tbody id="a_tbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+// ==================== PRZEŁĄCZANIE ZAKŁADEK ====================
+function switchTab(tab) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+    document.getElementById('tab-btn-' + tab).classList.add('active');
+}
+
+// ==================== MODEL 1: ŻYCIE Z DYWIDEND — PEŁNE FORMUŁY ====================
+function obliczZycie() {
+    const E3 = parseFloat(document.getElementById('z_start').value) || 0;
+    const E4 = parseFloat(document.getElementById('z_doplata').value) || 0;
+    const E5 = (parseFloat(document.getElementById('z_stopa_dyw').value) || 0) / 100;
+    const E6 = (parseFloat(document.getElementById('z_stopa_zwrotu').value) || 0) / 100;
+    const E7 = (parseFloat(document.getElementById('z_wzrost_dyw').value) || 0) / 100;
+    const E8 = (parseFloat(document.getElementById('z_podatek').value) || 0) / 100;
+    const E9 = document.getElementById('z_czy_podatek').value === 'TAK';
+    const E10 = document.getElementById('z_czy_reinwest').value === 'TAK';
+    const E11 = parseInt(document.getElementById('z_horyzont').value) || 25;
+    const E12 = (parseFloat(document.getElementById('z_inflacja').value) || 0) / 100;
+
+    let B = 0, C = 0, D = 0, E = 0, F = 0, G = 0, H = 0, I = 0, J = 0, K = 0, L = 0, M = 0, N = 0, O = 0;
+
+    // Wiersz 15 (rok 1)
+    B = 1;
+    C = E3;
+    D = C * E5;
+    E = E5;
+    F = D / C;
+    H = C * E6;
+    I = E9 ? D * (1 - E8) : D;
+    J = E4;
+    K = J + E3;
+    L = H;
+    M = E9 ? D * 0.81 : D;
+    N = Math.pow(E12 + 1, B) - 1;
+    G = E10 ? C + J + I + H : C + H + J;
+    O = G - G * E12; // POPRAWKA: E12 zamiast 0.025
+
+    const wiersze = [];
+    wiersze.push({ B, C, D, E, F, G, H, I, J, K, L, M, N, O });
+
+    for (let rok = 2; rok <= E11; rok++) {
+        const prev = wiersze[wiersze.length - 1];
+
+        B = rok;
+        C = prev.G;
+        D = prev.D + prev.D * E7 + prev.J * E5 + prev.I * E5;
+        E = D / C;
+        F = D / (C - prev.L);
+        H = C * E6;
+        I = E9 ? D * (1 - E8) : D;
+        J = E4;
+        K = prev.K + J;
+        L = prev.L + H;
+        M = E9 ? (prev.M / 0.81 + D) * 0.81 : prev.M + D;
+        N = Math.pow(E12 + 1, B) - 1;
+        G = E10 ? C + J + I + H : C + H + J;
+        // POPRAWKA: E12 zamiast 0.025
+        O = prev.O + H + I + J - (H + prev.O) * E12 - (I + J) * prev.N;
+
+        wiersze.push({ B, C, D, E, F, G, H, I, J, K, L, M, N, O });
+    }
+
+    const tbody = document.getElementById('z_tbody');
+    tbody.innerHTML = wiersze.map(w => `
+        <tr>
+            <td>${w.B}</td>
+            <td>${w.C.toFixed(2)}</td>
+            <td>${w.D.toFixed(2)}</td>
+            <td>${(w.E * 100).toFixed(2)}%</td>
+            <td>${(w.F * 100).toFixed(2)}%</td>
+            <td>${w.G.toFixed(2)}</td>
+            <td>${w.H.toFixed(2)}</td>
+            <td>${w.I.toFixed(2)}</td>
+            <td>${w.J.toFixed(2)}</td>
+            <td>${w.K.toFixed(2)}</td>
+            <td>${w.L.toFixed(2)}</td>
+            <td>${w.M.toFixed(2)}</td>
+            <td>${(w.N * 100).toFixed(2)}%</td>
+            <td>${w.O.toFixed(2)}</td>
+        </tr>
+    `).join('');
+
+    const ostatni = wiersze[wiersze.length - 1];
+    const totalReturn = ostatni.G + ostatni.M; // wartość portfela + skumulowane dywidendy netto
+    const totalReturnPct = ostatni.K > 0 ? (totalReturn / ostatni.K) : 0;
+
+    document.getElementById('z_wynik_summary').innerHTML = `
+        <div class="big">Po ${E11} latach:</div>
+        Wartość portfela = <strong>${ostatni.G.toFixed(2)} zł</strong><br>
+        Skumulowane wpłaty = ${ostatni.K.toFixed(2)} zł<br>
+        Skumulowane dywidendy netto = ${ostatni.M.toFixed(2)} zł<br>
+        <strong>Total return (portfel + dywidendy netto) = ${totalReturn.toFixed(2)} zł</strong><br>
+        <strong>Total return % (względem wpłat) = ${(totalReturnPct * 100).toFixed(2)}%</strong><br>
+        Wartość realna (po inflacji) = ${ostatni.O.toFixed(2)} zł
+    `;
+}
+
+// ==================== MODEL 2: WOLNY ARYSTOKRATA — PEŁNE FORMUŁY ====================
+function obliczArystokrata() {
+    const G1 = parseFloat(document.getElementById('a_kapital').value) || 0;
+    const G2 = parseFloat(document.getElementById('a_doplata').value) || 0;
+    const G3 = (parseFloat(document.getElementById('a_podatek').value) || 0) / 100;
+
+    const F5 = (parseFloat(document.getElementById('a_stopa_portfel').value) || 0) / 100;
+    const F6 = (parseFloat(document.getElementById('a_wzrost_dyw_portfel').value) || 0) / 100;
+    const F7 = (parseFloat(document.getElementById('a_wzrost_ceny_portfel').value) || 0) / 100;
+
+    const G5 = (parseFloat(document.getElementById('a_stopa_msft').value) || 0) / 100;
+    const G6 = (parseFloat(document.getElementById('a_wzrost_dyw_msft').value) || 0) / 100;
+    const G7 = (parseFloat(document.getElementById('a_wzrost_ceny_msft').value) || 0) / 100;
+
+    const horyzont = 25;
+
+    // Portfel
+    let B = G1;
+    let C = F5 * (1 - G3);
+    let D = C * B / 100;
+    let E = D * 100;
+    let F = 100;
+    let G = B / F;
+    let H = G1;
+    let I = E;
+    let J = E / B;
+
+    // MSFT
+    let K = G5 * (1 - G3);
+    let L = K * G1 / 100;
+    let M = L * 100;
+    let N = 100;
+    let O = G1 / N;
+    let P = G1;
+    let Q = M;
+    let R = M / G1;
+
+    const wiersze = [];
+    wiersze.push({ rok: 1, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R });
+
+    for (let rok = 2; rok <= horyzont; rok++) {
+        const prev = wiersze[wiersze.length - 1];
+
+        B = prev.B + G2;
+        C = prev.C * (1 + F6);
+        D = prev.D * (1 + F6);
+        E = prev.D * prev.G;
+        F = prev.F * (1 + F7);
+        G = prev.G + ((G2 + prev.E) / F);
+        H = prev.H + G2;
+        I = (G * F) + E;
+        J = E / B;
+
+        K = prev.K * (1 + G6);
+        L = prev.L * (1 + G6);
+        M = prev.L * prev.O;
+        N = prev.N * (1 + G7);
+        O = prev.O + ((G2 + prev.M) / N);
+        P = prev.P + G2;
+        Q = (O * N) + M;
+        R = M / P;
+
+        wiersze.push({ rok, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R });
+    }
+
+    const tbody = document.getElementById('a_tbody');
+    tbody.innerHTML = wiersze.map(w => `
+        <tr>
+            <td>${w.rok}</td>
+            <td>${w.B.toFixed(2)}</td>
+            <td>${(w.C * 100).toFixed(2)}%</td>
+            <td>${w.D.toFixed(2)}</td>
+            <td>${w.E.toFixed(2)}</td>
+            <td>${w.F.toFixed(2)}</td>
+            <td>${w.G.toFixed(4)}</td>
+            <td>${w.H.toFixed(2)}</td>
+            <td>${w.I.toFixed(2)}</td>
+            <td>${(w.J * 100).toFixed(2)}%</td>
+            <td>${(w.K * 100).toFixed(2)}%</td>
+            <td>${w.L.toFixed(2)}</td>
+            <td>${w.M.toFixed(2)}</td>
+            <td>${w.N.toFixed(2)}</td>
+            <td>${w.O.toFixed(4)}</td>
+            <td>${w.P.toFixed(2)}</td>
+            <td>${w.Q.toFixed(2)}</td>
+            <td>${(w.R * 100).toFixed(2)}%</td>
+        </tr>
+    `).join('');
+
+    const ostatni = wiersze[wiersze.length - 1];
+    const totalReturnPortfel = ostatni.I + ostatni.E; // kapitał końcowy + roczna dywidenda netto
+    const totalReturnPctPortfel = ostatni.B > 0 ? (totalReturnPortfel / ostatni.B) : 0;
+    const totalReturnMsft = ostatni.Q + ostatni.M;
+    const totalReturnPctMsft = ostatni.P > 0 ? (totalReturnMsft / ostatni.P) : 0;
+
+    document.getElementById('a_wynik_summary').innerHTML = `
+        <div class="big">Po ${horyzont} latach:</div>
+        <strong>Portfel:</strong> Kapitał końcowy = ${ostatni.I.toFixed(2)} zł |
+        Roczna dywidenda netto = ${ostatni.E.toFixed(2)} zł |
+        Yield on Cost = ${(ostatni.J * 100).toFixed(2)}%<br>
+        <strong>Total return (Portfel) = ${totalReturnPortfel.toFixed(2)} zł (${(totalReturnPctPortfel * 100).toFixed(2)}% wpłat)</strong><br><br>
+        <strong>MSFT:</strong> Kapitał końcowy = ${ostatni.Q.toFixed(2)} zł |
+        Roczna dywidenda netto = ${ostatni.M.toFixed(2)} zł |
+        Yield on Cost = ${(ostatni.R * 100).toFixed(2)}%<br>
+        <strong>Total return (MSFT) = ${totalReturnMsft.toFixed(2)} zł (${(totalReturnPctMsft * 100).toFixed(2)}% wpłat)</strong>
+    `;
+}
+
+window.onload = function() {
+    obliczZycie();
+    obliczArystokrata();
+};
+</script>
+</body>
+</html>

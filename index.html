@@ -1,0 +1,2235 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<title>Modułowy Kalkulator Emerytalny i Podatkowy</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script type="module">
+/* ===== LOKALNE WARIANTY (localStorage, bez Firebase) ===== */
+window.variants = [];
+window.dataLoaded = true;
+
+function setCloudStatus(ok, msg) {
+  const el = document.getElementById('cloudStatus');
+  if (!el) return;
+  el.innerHTML = ok
+    ? '💾 <span style="color:#34d399">Lokalne · warianty w localStorage</span>'
+    : '💾 <span style="color:#f87171">Błąd localStorage: ' + (msg || 'brak dostępu') + '</span>';
+}
+
+const LS_VARIANTS = 'kalkulator_variants';
+
+function loadVariantsFromLS() {
+  try {
+    const raw = localStorage.getItem(LS_VARIANTS);
+    if (raw) {
+      window.variants = JSON.parse(raw);
+    }
+  } catch (e) {
+    console.error('Błąd odczytu localStorage:', e);
+    window.variants = [];
+  }
+  setCloudStatus(true);
+  if (typeof refreshSavedList === 'function') refreshSavedList();
+  if (typeof refreshCompareList === 'function') refreshCompareList();
+}
+
+function saveVariantsToLS() {
+  try {
+    localStorage.setItem(LS_VARIANTS, JSON.stringify(window.variants));
+  } catch (e) {
+    console.error('Błąd zapisu localStorage:', e);
+    setCloudStatus(false, e.message);
+  }
+}
+
+loadVariantsFromLS();
+
+window.cloudSaveVariant = async function(entry) {
+  try {
+    const existing = window.variants.find(v => v.user === entry.user && v.name === entry.name);
+    if (existing) {
+      Object.assign(existing, entry);
+    } else {
+      entry.id = Date.now().toString() + '_' + Math.random().toString(36).slice(2);
+      window.variants.push(entry);
+    }
+    saveVariantsToLS();
+    return true;
+  } catch (e) {
+    alert('Błąd zapisu: ' + e.message);
+    return false;
+  }
+};
+
+window.cloudDeleteVariant = async function(id) {
+  try {
+    window.variants = window.variants.filter(v => v.id !== id);
+    saveVariantsToLS();
+  } catch (e) {
+    alert('Błąd usuwania: ' + e.message);
+  }
+};
+
+window.cloudLoadVariant = function(id) {
+  return window.variants.find(v => v.id === id) || null;
+};
+</script>
+<style>
+:root{
+  --bg:#0b1120; --card:#151f32; --card-active:#1b2842; --border:#2a3954;
+  --text:#f1f5f9; --muted:#94a3b8; --blue:#3b82f6; --green:#10b981;
+  --amber:#f59e0b; --red:#ef4444; --purple:#a855f7;
+}
+*{box-sizing:border-box;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+body{
+  background-color:#0b1120;
+  background-image:url('https://raw.githubusercontent.com/marcink0408-hue/KALKULATOR-EMERYTALNY/main/zus.webp');
+  background-size:cover;
+  background-position:center;
+  background-attachment:fixed;
+  background-repeat:no-repeat;
+  color:var(--text); margin:0; padding:18px; line-height:1.45;
+}
+body::before{
+  content:"";
+  position:fixed; inset:0;
+  background:rgba(11,17,32,0.85);
+  z-index:-1;
+}
+
+.container{max-width:1500px; margin:0 auto; display:flex; flex-direction:column; gap:18px}
+
+header{
+  display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
+  border-bottom:1px solid var(--border); padding-bottom:14px; gap:12px;
+}
+header h1{margin:0; font-size:1.5rem}
+header p{margin:4px 0 0; color:var(--muted); font-size:.88rem}
+#cloudStatus{font-size:.85rem}
+
+.tabs{display:flex; gap:8px; flex-wrap:wrap}
+.tab-btn{
+  background:var(--card); border:1px solid var(--border); color:var(--text);
+  padding:10px 18px; border-radius:8px; cursor:pointer; font-weight:600; font-size:.88rem; transition:.2s;
+}
+.tab-btn:hover{border-color:var(--blue)}
+.tab-btn.active{background:var(--blue); border-color:var(--blue); color:#fff}
+.tab-panel{display:none; flex-direction:column; gap:18px}
+.tab-panel.active{display:flex}
+
+/* === LICZNIK === */
+.retire-counter{
+  display:flex; flex-wrap:wrap; gap:14px; justify-content:center;
+  background:linear-gradient(135deg,rgba(21,31,50,0.95),rgba(27,40,66,0.95));
+  border:1px solid var(--border); border-radius:14px;
+  padding:16px 22px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.35);
+}
+.retire-counter .box{text-align:center; min-width:90px}
+.retire-counter .num{
+  font-size:2rem; font-weight:800; line-height:1;
+  background:linear-gradient(180deg,#60a5fa,#3b82f6);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.retire-counter .unit{
+  font-size:.72rem; color:var(--muted); text-transform:uppercase;
+  letter-spacing:1px; margin-top:4px;
+}
+.retire-counter .label{
+  width:100%; text-align:center; font-size:.85rem; color:var(--text); margin-bottom:4px;
+}
+.retire-counter .date{
+  width:100%; text-align:center; font-size:.78rem; color:var(--amber);
+  margin-top:4px; font-weight:600;
+}
+@media(max-width:600px){
+  .retire-counter .num{font-size:1.4rem}
+  .retire-counter .box{min-width:70px}
+}
+
+/* Panele */
+.section-box, .panel{
+  background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px;
+}
+.section-title, .panel-title{
+  margin:0 0 12px; font-size:1.02rem; color:var(--green);
+  display:flex; justify-content:space-between; align-items:center;
+  border-bottom:1px solid var(--border); padding-bottom:8px;
+}
+
+.grid-2{display:grid; grid-template-columns:1fr 1fr; gap:8px}
+.grid-3{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px}
+.grid-4{display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:8px}
+@media(max-width:900px){
+  .grid-3, .grid-4{grid-template-columns:1fr 1fr}
+}
+@media(max-width:600px){
+  .grid-2, .grid-3, .grid-4{grid-template-columns:1fr}
+}
+
+.field{margin-bottom:8px}
+.field label{display:block; font-size:.74rem; color:var(--muted); margin-bottom:3px}
+.field input, .field select{
+  width:100%; padding:7px 9px; background:#0b1120;
+  border:1px solid var(--border); border-radius:6px; color:#fff; font-size:.86rem;
+}
+.field input:focus, .field select:focus{outline:none; border-color:var(--blue)}
+
+/* KPI */
+.kpi-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px}
+.kpi{background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px}
+.kpi .lbl{font-size:.73rem; color:var(--muted); text-transform:uppercase}
+.kpi .val{font-size:1.3rem; font-weight:700; margin:4px 0; color:#fff}
+.kpi .sub{font-size:.78rem; color:var(--green)}
+.kpi.warn .sub{color:var(--amber)}
+.kpi.bad .sub{color:var(--red)}
+
+.oki-monitor{
+  background:#0f172a; border:1px solid var(--border); border-radius:10px;
+  padding:12px 16px; font-size:.83rem;
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px;
+}
+
+/* Wykres */
+.chart-container{
+  background:var(--card); border:1px solid var(--border); border-radius:12px;
+  padding:16px; height:420px;
+}
+
+/* Tabela – bez ucinania */
+.table-box{
+  background:var(--card); border:1px solid var(--border); border-radius:12px;
+  padding:10px; overflow-x:auto; max-height:520px; overflow-y:auto;
+}
+table{
+  width:100%; min-width:1280px; border-collapse:collapse;
+  font-size:.72rem; text-align:right;
+}
+th, td{
+  padding:8px 6px; border-bottom:1px solid var(--border);
+  white-space:normal; word-break:break-word; line-height:1.3; vertical-align:middle;
+}
+th{
+  background:#0f172a; position:sticky; top:0; color:var(--muted);
+  z-index:2; font-weight:600; font-size:.7rem; vertical-align:bottom;
+}
+th:first-child, td:first-child{text-align:left; min-width:90px}
+th.hl{background:#111c33; color:#cbd5e1}
+td:nth-child(10), td:nth-child(11),
+td:nth-child(12), td:nth-child(13), td:nth-child(14){background:rgba(59,130,246,.05)}
+tr:hover{background:rgba(255,255,255,.03)}
+
+/* Instrumenty – siatka na dole, równe wysokości, tag pod nazwą */
+.instruments-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));
+  gap:14px;
+  align-items:stretch;
+}
+.inst-card{
+  background:#0f172a; border:1px solid var(--border); border-radius:10px;
+  padding:14px; transition:.2s;
+  display:flex; flex-direction:column; height:100%;
+}
+.inst-card.checked{
+  background:var(--card-active); border-color:var(--blue);
+  box-shadow:0 0 0 1px rgba(59,130,246,.3);
+}
+.inst-header{
+  display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+  min-height:52px;
+}
+.inst-header label{
+  display:flex; align-items:flex-start; gap:10px; font-weight:700;
+  font-size:.9rem; cursor:pointer; color:#fff; line-height:1.3;
+}
+.inst-header input[type=checkbox]{
+  width:18px; height:18px; accent-color:var(--blue); cursor:pointer;
+  flex-shrink:0; margin-top:2px;
+}
+.tag{
+  font-size:.68rem; padding:2px 7px; border-radius:5px; font-weight:700;
+  white-space:nowrap; display:inline-block; margin-left:28px;
+}
+.tag-ike{background:rgba(59,130,246,.2); color:#60a5fa; border:1px solid #3b82f6}
+.tag-oki100{background:rgba(16,185,129,.2); color:#34d399; border:1px solid #10b981}
+.tag-oki25{background:rgba(245,158,11,.2); color:#fbbf24; border:1px solid #f59e0b}
+.tag-tax{background:rgba(239,68,68,.2); color:#f87171; border:1px solid #ef4444}
+.tag-inf{background:rgba(168,85,247,.2); color:#c084fc; border:1px solid #a855f7}
+.tag-ikze{background:rgba(245,158,11,.2); color:#fbbf24; border:1px solid #f59e0b}
+.inst-rules{
+  font-size:.74rem; color:var(--muted); margin:10px 0 0;
+  background:rgba(0,0,0,.25); padding:8px 10px; border-radius:6px;
+  border-left:3px solid var(--border); line-height:1.35;
+  min-height:58px;
+}
+.inst-card.checked .inst-rules{border-left-color:var(--blue)}
+.inst-body{
+  display:none; margin-top:12px; padding-top:12px;
+  border-top:1px dashed var(--border); flex:1;
+}
+.inst-card.checked .inst-body{display:block}
+.inst-body .grid-2, .inst-body .grid-3{
+  gap:10px;
+}
+.inst-body .field{margin-bottom:0}
+.inst-body .field label{margin-bottom:4px}
+
+/* Profile / porównanie */
+.profile-bar{
+  display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+  background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px 16px;
+}
+.profile-bar label{font-size:.8rem; color:var(--muted)}
+.profile-bar input, .profile-bar select{
+  padding:7px 10px; background:#0b1120; border:1px solid var(--border);
+  border-radius:6px; color:#fff; font-size:.85rem; min-width:150px;
+}
+.btn{
+  padding:8px 14px; border-radius:7px; border:1px solid var(--blue); background:var(--blue);
+  color:#fff; font-weight:600; cursor:pointer; font-size:.82rem; transition:.2s;
+}
+.btn:hover{filter:brightness(1.1)}
+.btn.secondary{background:transparent; color:var(--text); border-color:var(--border)}
+.btn.secondary:hover{border-color:var(--blue)}
+.btn.danger{background:var(--red); border-color:var(--red)}
+.saved-list{display:flex; flex-wrap:wrap; gap:8px; margin-top:12px}
+.saved-item{
+  background:#0f172a; border:1px solid var(--border); border-radius:8px;
+  padding:8px 12px; font-size:.8rem; display:flex; align-items:center; gap:8px;
+}
+.saved-item .who{color:var(--blue); font-weight:700}
+.saved-item .del{cursor:pointer; color:var(--red); font-weight:700; padding:0 4px}
+.compare-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px}
+.compare-card{background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px}
+.compare-card h4{margin:0 0 8px; font-size:.9rem; color:var(--blue)}
+.compare-card .row{
+  display:flex; justify-content:space-between; font-size:.8rem; padding:3px 0;
+  border-bottom:1px solid rgba(255,255,255,.04);
+}
+.compare-card .row span:last-child{font-weight:700}
+.empty{color:var(--muted); font-size:.85rem; text-align:center; padding:30px}
+
+/* === PORTFEL DYWIDENDOWY === */
+.div-hub{display:flex; flex-wrap:wrap; gap:14px; margin-top:8px}
+.div-col{flex:1 1 340px; min-width:300px}
+.div-col.full{flex-basis:100%}
+.div-box{background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; margin-bottom:10px; display:flex; flex-direction:column; gap:10px}
+.div-box .div-title{font-size:.9rem; font-weight:700; color:var(--green); border-bottom:1px solid var(--border); padding-bottom:6px; margin-bottom:4px; display:flex; justify-content:space-between; align-items:center}
+.div-box .div-sub{font-size:.74rem; color:var(--muted); margin:0 0 8px; line-height:1.4}
+.div-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px}
+.div-field{margin-bottom:0}
+.div-field label{display:block; font-size:.72rem; color:var(--muted); margin-bottom:3px}
+.div-field input,.div-field select{width:100%; padding:6px 8px; background:#0b1120; border:1px solid var(--border); border-radius:6px; color:#fff; font-size:.84rem}
+.div-field input:focus,.div-field select:focus{outline:none; border-color:var(--blue)}
+
+table.div-table{width:100%; min-width:900px; border-collapse:collapse; font-size:.7rem; text-align:right; margin-top:6px}
+table.div-table th,table.div-table td{padding:6px 5px; border-bottom:1px solid var(--border); white-space:normal; line-height:1.25; vertical-align:middle}
+table.div-table th{background:#0f172a; color:var(--muted); font-weight:600; font-size:.68rem; position:sticky; top:0; z-index:2; cursor:pointer; user-select:none}
+table.div-table th:hover{color:#fff; background:#1b2842}
+table.div-table th.sorted{color:#3b82f6}
+table.div-table td:first-child,table.div-table th:first-child{text-align:left; min-width:110px}
+table.div-table tr:hover{background:rgba(255,255,255,.03)}
+table.div-table td.stock-name{font-weight:700; color:#fff}
+td.src{font-size:.62rem; color:var(--muted)}
+.badge{display:inline-block; font-size:.62rem; padding:2px 7px; border-radius:5px; font-weight:700; text-transform:uppercase}
+.badge-ok{background:rgba(16,185,129,.2); color:#34d399; border:1px solid #10b981}
+.badge-part{background:rgba(245,158,11,.2); color:#fbbf24; border:1px solid #f59e0b}
+.badge-no{background:rgba(239,68,68,.2); color:#f87171; border:1px solid #ef4444}
+.badge-old{background:rgba(168,85,247,.2); color:#c084fc; border:1px solid #a855f7}
+.btn-small{padding:5px 10px; border-radius:6px; border:1px solid var(--blue); background:var(--blue); color:#fff; font-weight:600; cursor:pointer; font-size:.75rem}
+.btn-small:hover{filter:brightness(1.1)}
+.btn-small.secondary{background:transparent; color:var(--text); border-color:var(--border)}
+.btn-small.secondary:hover{border-color:var(--blue)}
+.btn-small.danger{background:var(--red); border-color:var(--red)}
+
+.div-scenario{display:flex; gap:8px; flex-wrap:wrap; margin:6px 0}
+.scen-chip{padding:6px 12px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); font-size:.78rem; cursor:pointer; font-weight:600}
+.scen-chip:hover{border-color:var(--blue)}
+.scen-chip.active{background:var(--blue); border-color:var(--blue); color:#fff}
+
+.div-risk{background:rgba(239,68,68,.12); border:1px solid rgba(239,68,68,.35); border-radius:10px; padding:12px 14px; margin-top:10px; font-size:.76rem; color:#fca5a5; line-height:1.5}
+.div-risk b{color:#f87171}
+
+.div-kpi{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin:8px 0}
+.div-kpi .k{background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px}
+.div-kpi .k .l{font-size:.7rem; color:var(--muted); text-transform:uppercase}
+.div-kpi .k .v{font-size:1.25rem; font-weight:700; color:#fff; margin:3px 0}
+.div-kpi .k .s{font-size:.72rem; color:var(--muted)}
+
+.chart-container.div{height:360px}
+
+body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+</style>
+<style>
+/* ===== PORTFEL DYWIDENDOWY ===== */
+.div-box{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:12px 14px;margin:8px 0;}
+.div-title{font-size:.85rem;font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin:0 0 8px 0;color:#f8fafc;}
+.div-sub{font-size:.74rem;color:#94a3b8;margin:0 0 10px 0;line-height:1.45;}
+.div-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;}
+.div-field{display:flex;flex-direction:column;gap:4px;}
+.div-field label{font-size:.7rem;color:#94a3b8;}
+.div-field input,.div-field select{background:rgba(0,0,0,0.35);border:1px solid rgba(255,255,255,0.12);color:#f8fafc;border-radius:6px;padding:6px 8px;font-size:.8rem;}
+.div-field input:focus,.div-field select:focus{outline:none;border-color:#3b82f6;}
+.div-scenario{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px 0;}
+.div-kpi{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;}
+.div-kpi > .kpi{flex:1;min-width:150px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);border-radius:8px;padding:8px 10px;}
+.div-kpi .lbl{font-size:.68rem;color:#94a3b8;}
+.div-kpi .val{font-size:.85rem;font-weight:700;color:#f8fafc;margin-top:2px;}
+.div-hub{display:flex;gap:8px;flex-wrap:wrap;}
+.div-col{flex:1;min-width:260px;}
+.div-col.full{flex:1 1 100%;}
+.table-box{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:8px;overflow:auto;}
+.div-table{width:100%;border-collapse:collapse;font-size:.72rem;}
+.div-table th,.div-table td{border-bottom:1px solid rgba(255,255,255,0.06);padding:6px 8px;text-align:left;color:#cbd5e1;}
+.div-table th{font-size:.66rem;text-transform:uppercase;color:#94a3b8;background:rgba(0,0,0,0.2);position:sticky;top:0;z-index:2;}
+.div-table tr:hover{background:rgba(255,255,255,0.03);}
+.empty{font-size:.72rem;color:#94a3b8;padding:10px;text-align:center;}
+.badge{display:inline-block;font-size:.62rem;font-weight:700;padding:2px 7px;border-radius:10px;color:#fff;text-transform:uppercase;letter-spacing:.3px;}
+.badge-ok{background:#10b981;}
+.badge-warn{background:#f59e0b;color:#111;}
+.badge-bad{background:#ef4444;}
+.badge-off{background:#64748b;}
+.btn.active-div{background:#3b82f6;box-shadow:inset 0 0 0 1px rgba(255,255,255,0.2);}
+.div-risk{margin-top:10px;padding:10px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.35);border-radius:8px;color:#fca5a5;font-size:.72rem;line-height:1.5;}
+.div-risk b{color:#f87171;}
+.chart-container.div{height:260px;width:100%;}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>🎛️ Modułowy Symulator Emerytalny i Podatkowy</h1>
+      <p>Zaznacz instrumenty, wpisz kwoty, zapisuj warianty i porównuj je między użytkownikami.</p>
+    </div>
+    <div id="cloudStatus">☁️ Łączenie z chmurą…</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="calc" onclick="switchTab('calc',this)">🧮 Kalkulator</button>
+    <button class="tab-btn" data-tab="profiles" onclick="switchTab('profiles',this)">💾 Warianty i użytkownicy</button>
+    <button class="tab-btn" data-tab="compare" onclick="switchTab('compare',this)">📊 Porównanie wariantów</button>
+    <button class="tab-btn" data-tab="dividends" onclick="switchTab('dividends',this)">💰 Portfel Dywidendowy</button>
+  </div>
+
+  <!-- ===================== ZAKŁADKA: KALKULATOR ===================== -->
+  <div class="tab-panel active" id="tab-calc">
+
+    <!-- 1. LICZNIK DO EMERYTURY -->
+    <div class="retire-counter" id="retireCounter">
+      <div class="label">⏳ Do Twojej emerytury zostało:</div>
+      <div class="box"><div class="num" id="rcYears">—</div><div class="unit">lat</div></div>
+      <div class="box"><div class="num" id="rcMonths">—</div><div class="unit">mies.</div></div>
+      <div class="box"><div class="num" id="rcDays">—</div><div class="unit">dni</div></div>
+      <div class="box"><div class="num" id="rcHours">—</div><div class="unit">godz.</div></div>
+      <div class="box"><div class="num" id="rcMinutes">—</div><div class="unit">min</div></div>
+      <div class="box"><div class="num" id="rcSeconds">—</div><div class="unit">sek.</div></div>
+      <div class="date" id="rcDate">—</div>
+    </div>
+
+    <!-- 2. DANE OSOBOWE + DATA URODZENIA + PŁEĆ -->
+    <div class="section-box">
+      <h2 class="section-title">👤 1. Dane osobowe, data urodzenia, cel</h2>
+      <div class="grid-4">
+        <div class="field">
+          <label>Data urodzenia</label>
+          <input type="date" id="birthDate" value="1979-08-15" oninput="onBirthOrGenderChange()">
+        </div>
+        <div class="field">
+          <label>Płeć (ustawia wiek emerytalny)</label>
+          <select id="gender" onchange="onBirthOrGenderChange()">
+            <option value="M" selected>Mężczyzna (65 lat)</option>
+            <option value="K">Kobieta (60 lat)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Rok startu symulacji</label>
+          <input type="number" id="currentYear" value="2026" oninput="onBirthOrGenderChange()">
+        </div>
+        <div class="field">
+          <label>Obecny wiek (wyliczany)</label>
+          <input type="number" id="currentAge" value="47" readonly style="opacity:.8">
+        </div>
+      </div>
+      <div class="grid-4">
+        <div class="field">
+          <label>Wiek emerytalny</label>
+          <input type="number" id="retireAge" value="65" oninput="recalc(); updateRetireCounter()">
+        </div>
+        <div class="field">
+          <label>Miesiąc emerytury (1–12)</label>
+          <input type="number" id="retireMonth" min="1" max="12" value="8" oninput="recalc(); updateRetireCounter()">
+        </div>
+        <div class="field">
+          <label>Długość życia</label>
+          <input type="number" id="lifeExpectancy" value="80" oninput="recalc()">
+        </div>
+        <div class="field">
+          <label>Inflacja (% / rok)</label>
+          <input type="number" id="inflation" step="0.1" value="3.0" oninput="recalc()">
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="field">
+          <label>Cel emerytury netto (dzisiejsze zł)</label>
+          <input type="number" id="targetNet" value="5000" oninput="recalc()">
+        </div>
+        <div class="field">
+          <label>Prognoza ZUS netto (dzisiejsze zł)</label>
+          <input type="number" id="zusNet" step="0.01" value="2549.03" oninput="recalc()">
+        </div>
+        <div class="field">
+          <label>Sposób wypłaty kapitału prywatnego</label>
+          <select id="payoutMode" onchange="recalc()">
+            <option value="installments" selected>Równe raty miesięczne (kapitał pracuje 1,5% ponad inflację)</option>
+            <option value="lumpsum">Jednorazowa wypłata całości</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. KPI -->
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="lbl">Kapitał w dniu emerytury (realnie)</div>
+        <div class="val" id="kpiRealTotal">0 zł</div>
+        <div class="sub" id="kpiNomTotal">—</div>
+      </div>
+      <div class="kpi" id="kpiGoalBox">
+        <div class="lbl">Prognozowana emerytura netto</div>
+        <div class="val" id="kpiPension">0 zł / mies.</div>
+        <div class="sub" id="kpiGoalStatus">—</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Wpłacony kapitał vs zysk</div>
+        <div class="val" id="kpiNetProfit">0 zł</div>
+        <div class="sub" id="kpiContrib">—</div>
+      </div>
+      <div class="kpi warn">
+        <div class="lbl">Podatki i opłaty</div>
+        <div class="val" id="kpiTaxes">0 zł</div>
+        <div class="sub">OKI 0,85% + Belka + FX + spread + ulga IKZE</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Prognozowany mies. dochód z dywidend netto</div>
+        <div class="val" id="kpiDividends">0 zł / mies.</div>
+        <div class="sub" id="kpiDivSub">ZUS: 0 zł • Inne instrumenty: 0 zł • Dywidendy: 0 zł • Łącznie: 0 zł</div>
+      </div>
+    </div>
+
+    <div class="oki-monitor">
+      <span id="oki25Status">Limit OKI25 (obligacje): 0 / 25 000 zł</span>
+      <span id="oki100Status">Limit OKI100 (łącznie OKI): 0 / 100 000 zł</span>
+    </div>
+
+    <!-- 4. WYKRES -->
+    <div class="chart-container">
+      <canvas id="mainChart"></canvas>
+    </div>
+
+    <!-- 5. TABELA -->
+    <div class="table-box">
+      <table>
+        <thead>
+          <tr>
+            <th>Rok (Wiek)</th>
+            <th>PPK</th>
+            <th>IKE</th>
+            <th>IKZE</th>
+            <th>OKI (XTB)</th>
+            <th>Obligacje</th>
+            <th>Smart Saver</th>
+            <th>Gotówka</th>
+            <th>Złoto</th>
+            <th class="hl">Podatek i opłaty (rok)</th>
+            <th class="hl">Wpłacony kapitał</th>
+            <th class="hl">Kwota na kontach (po podatkach)</th>
+            <th class="hl">Wartość dziś (po inflacji)</th>
+            <th class="hl">Realny zysk / strata (&gt; inflacja)</th>
+          </tr>
+        </thead>
+        <tbody id="simTable"></tbody>
+      </table>
+    </div>
+
+    <!-- 6. KAFELKI INSTRUMENTÓW (NA DOLE, OBOK SIEBIE) -->
+    <div class="section-box">
+      <h2 class="section-title">🛠️ 2. Wybierz instrumenty inwestycyjne</h2>
+      <div class="instruments-grid">
+
+        <!-- PPK -->
+        <div class="inst-card checked" id="card-ppk">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-ppk" checked onchange="toggleCard('ppk')"> PPK – Pracownicze Plany Kapitałowe</label>
+            <span class="tag tag-ike">0% PODATKU (120 RAT)</span>
+          </div>
+          <div class="inst-rules">
+            <strong>Zasady:</strong> Twoja wpłata 2% + pracodawca 1,5% + 240 zł/rok od państwa. Wypłata po 60 r.ż. w min. 120 ratach = 0% podatku.
+            <br><strong style="color:#f87171">⚠️ Wcześniejsza wypłata:</strong> utrata dopłat od państwa (250 zł + 240 zł/rok) i podatek Belki od zysku; część wpłat pracodawcy trafia do ZUS.
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Pensja brutto (zł)</label><input type="number" id="ppkSalary" value="4806" oninput="recalc()"></div>
+              <div class="field"><label>Obecny stan (zł)</label><input type="number" id="ppkStart" step="0.01" value="6014.56" oninput="recalc()"></div>
+              <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ppkRealRet" step="0.1" value="2.5" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- IKE -->
+        <div class="inst-card" id="card-ike">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-ike" onchange="toggleCard('ike')"> 1. XTB ETF IKE (Globalny ETF)</label>
+            <span class="tag tag-ike">0% BELKI PO 60 R.Ż.</span>
+          </div>
+          <div class="inst-rules">
+            IKE: 0% podatku Belki po 60 r.ż., <strong>roczny limit wpłat 30 099 zł (2027)</strong>. XTB: prowizja 0%, przewalutowanie 0,5% w obie strony.
+          </div>
+          <div class="inst-body">
+            <div class="grid-2">
+              <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikeStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikeMonthly" value="632" oninput="recalc()"></div>
+            </div>
+            <div class="grid-2" style="margin-top:10px">
+              <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
+              <div class="field"><label>Przewalutowanie (%)</label><input type="number" id="ikeFx" step="0.1" value="0.5" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- IKZE (NOWY) -->
+        <div class="inst-card" id="card-ikze">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-ikze" onchange="toggleCard('ikze')"> 1a. IKZE – Indywidualne Konto Zabezpieczenia Emerytalnego</label>
+            <span class="tag tag-ikze">ZWROT PIT • LIMIT 12 039,60 ZŁ (2027)</span>
+          </div>
+          <div class="inst-rules">
+            <strong>Zasady:</strong> Wpłaty odliczasz od dochodu → natychmiastowy zwrot PIT (12% lub 32%). Wypłata po 65 r.ż. (lub w ratach) z 10% zryczałtowanym podatkiem. Roczny limit 2027: <strong>12 039,60 zł</strong> (etat) / 18 059,40 zł (działalność).
+          </div>
+          <div class="inst-body">
+            <div class="grid-2">
+              <div class="field"><label>Wpłata startowa (zł)</label><input type="number" id="ikzeStart" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata miesięczna (zł)</label><input type="number" id="ikzeMonthly" value="1000" oninput="recalc()"></div>
+            </div>
+            <div class="grid-2" style="margin-top:10px">
+              <div class="field"><label>Zysk &gt; inf. (%)</label><input type="number" id="ikzeRealRet" step="0.1" value="4.0" oninput="recalc()"></div>
+              <div class="field"><label>Twoja stawka PIT (%)</label>
+                <select id="ikzePit" onchange="recalc()">
+                  <option value="12" selected>12% (I próg)</option>
+                  <option value="32">32% (II próg)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field" style="margin-top:10px;font-size:.72rem;color:var(--muted);background:rgba(0,0,0,.25);padding:6px 9px;border-radius:6px">
+              💡 Zwrot PIT jest doliczany do kapitału IKZE w roku wpłaty (efektywny zastrzyk gotówki).
+            </div>
+          </div>
+        </div>
+
+        <!-- Kalkulator zwrotu z IKZE -->
+        <div class="inst-card" id="card-ikzeRefund" style="grid-column:1/-1;">
+          <div class="inst-header">
+            <label>🧾 Kalkulator zwrotu podatkowego IKZE</label>
+            <span class="tag tag-ikze">ZWROT PIT</span>
+          </div>
+          <div class="inst-rules">
+            Wpisz roczną kwotę wpłaty na IKZE i swoją stawkę PIT, aby zobaczyć szacowany zwrot podatku.
+          </div>
+          <div class="inst-body" style="display:block;">
+            <div class="grid-3">
+              <div class="field">
+                <label>Roczna wpłata na IKZE (zł)</label>
+                <input type="number" id="ikzeRefundInput" value="6000" oninput="calcIkzeRefund()">
+              </div>
+              <div class="field">
+                <label>Twoja stawka PIT</label>
+                <select id="ikzeRefundPit" onchange="calcIkzeRefund()">
+                  <option value="12" selected>12%</option>
+                  <option value="32">32%</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Szacowany zwrot podatku</label>
+                <input type="text" id="ikzeRefundResult" readonly style="background:#0f172a;color:#34d399;font-weight:700;font-size:1.1rem;">
+              </div>
+            </div>
+            <p style="font-size:.72rem;color:var(--muted);margin:8px 0 0;">
+              💡 Limit IKZE na 2027 rok: 12 039,60 zł (etat). Zwrot podatku następuje w rocznym zeznaniu podatkowym.
+            </p>
+          </div>
+        </div>
+
+        <!-- OKI Akcje -->
+        <div class="inst-card" id="card-okiStock">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-okiStock" onchange="toggleCard('okiStock')"> 2. XTB OKI Akcje Polskie / Beta ETF PL</label>
+            <span class="tag tag-oki100">OKI100 • LIMIT 100 TYS.</span>
+          </div>
+          <div class="inst-rules">
+            OKI100: brak podatku do 100 tys. zł łącznej średniej wartości aktywów na OKI (akcje/ETF z kapitałem w PLN). Od nadwyżki 0,85%/rok.
+            <br><strong style="color:#34d399">✅ Elastyczność:</strong> OKI nie ma progu wieku — możesz wypłacić środki w dowolnym momencie, nie tracąc ulgi do 100 tys. zł.
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Start (zł)</label><input type="number" id="okiStockStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="okiStockMonthly" value="300" oninput="recalc()"></div>
+              <div class="field"><label>Zysk nom. (%)</label><input type="number" id="okiStockRet" step="0.1" value="8.5" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OKI Obligacje ETF -->
+        <div class="inst-card" id="card-okiBondEtf">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-okiBondEtf" onchange="toggleCard('okiBondEtf')"> 3. XTB OKI ETF Obligacje Polskie (TBSP)</label>
+            <span class="tag tag-oki100">OKI100 • LIMIT 100 TYS.</span>
+          </div>
+          <div class="inst-rules">
+            ETF TBSP notowany na GPW w PLN – wchodzi w limit OKI100 (0,85% dopiero od nadwyżki).
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Start (zł)</label><input type="number" id="okiBondEtfStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="okiBondEtfMonthly" value="300" oninput="recalc()"></div>
+              <div class="field"><label>Zysk nom. (%)</label><input type="number" id="okiBondEtfRet" step="0.1" value="5.5" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Obligacje Skarbowe -->
+        <div class="inst-card" id="card-treasury">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-treasury" onchange="toggleCard('treasury')"> 4. Obligacje Skarbowe (OTS…ROD)</label>
+            <span class="tag tag-tax">19% PODATKU BELKI</span>
+          </div>
+          <div class="inst-rules">
+            Obligacje kupione na zwykłym koncie: 19% Belki. Zwolnienie z podatku tylko w ramach OKI (limit OKI25 — 25 tys. zł).
+          </div>
+          <div class="inst-body">
+            <div class="field">
+              <label>Rodzaj obligacji</label>
+              <select id="bondType" onchange="updateBondInfo();recalc()">
+                <option value="EDO">EDO (10-letnie) • 1. rok 5,35%, potem inf. + 2,00%</option>
+                <option value="COI">COI (4-letnie) • 1. rok 4,75%, potem inf. + 1,50%</option>
+                <option value="TOS">TOS (3-letnie) • Stałe 4,40%</option>
+                <option value="DOR">DOR (2-letnie) • 1. mies. 4,15%, potem NBP + 0,15%</option>
+                <option value="ROR">ROR (1-roczne) • 1. mies. 4,00%, potem NBP</option>
+                <option value="OTS">OTS (3-mies.) • Stałe 2,00%</option>
+                <option value="ROS">ROS (6-letnie 800+) • 5,00%, potem inf. + 2,00%</option>
+                <option value="ROD">ROD (12-letnie 800+) • 5,60%, potem inf. + 2,50%</option>
+              </select>
+            </div>
+            <div class="field" id="bond-desc" style="font-size:.74rem;color:var(--muted);background:rgba(0,0,0,.25);padding:7px 9px;border-radius:6px;margin-top:8px"></div>
+            <div class="field" style="margin-top:8px">
+              <label>Opakowanie podatkowe</label>
+              <select id="bondWrapper" onchange="recalc()">
+                <option value="oki25" selected>Konto OKI (limit OKI25: 0% do 25 tys., 0,85% nadwyżka)</option>
+                <option value="standard">Zwykłe konto (19% podatku Belki od zysku)</option>
+              </select>
+            </div>
+            <div class="grid-2" style="margin-top:10px">
+              <div class="field"><label>Start (zł)</label><input type="number" id="bondStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="bondMonthly" value="0" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Smart Saver -->
+        <div class="inst-card" id="card-smartSaver">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-smartSaver" onchange="toggleCard('smartSaver')"> 5. ING Smart Saver (Konto oszczędnościowe)</label>
+            <span class="tag tag-tax">19% BELKI • LIMIT 5 000 ZŁ</span>
+          </div>
+          <div class="inst-rules">
+            Oprocentowanie 4,00% tylko do salda 5 000 zł; powyżej 0,50%. Od odsetek 19% Belki.
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Start (zł)</label><input type="number" id="ssStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="ssMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Stawka do 5 tys. (%)</label><input type="number" id="ssRate" step="0.1" value="4.0" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Gotówka -->
+        <div class="inst-card" id="card-cash">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-cash" onchange="toggleCard('cash')"> 6. Gotówka Fizyczna (sejf / skarpeta)</label>
+            <span class="tag tag-tax">0% NOMINALNIE • TRACI O INFLACJĘ</span>
+          </div>
+          <div class="inst-rules">
+            Kwota nominalna nie rośnie → realna siła nabywcza spada o inflację.
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Start (zł)</label><input type="number" id="cashStart" value="3500" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="cashMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Wzrost kursu waluty (%/rok)</label><input type="number" id="cashFxGain" step="0.1" value="0" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Złoto -->
+        <div class="inst-card" id="card-gold">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-gold" onchange="toggleCard('gold')"> 7. Złoto Fizyczne (monety / sztabki)</label>
+            <span class="tag tag-inf">SPREAD -4% • ZYSK VS INFLACJA</span>
+          </div>
+          <div class="inst-rules">
+            Zwolnione z 19% Belki i PIT po 6 mies. Koszt wejścia/wyjścia ~3–5% (spread).
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Start (zł)</label><input type="number" id="goldStart" value="5000" oninput="recalc()"></div>
+              <div class="field"><label>Dopłata/mies. (zł)</label><input type="number" id="goldMonthly" value="0" oninput="recalc()"></div>
+              <div class="field"><label>Wynik vs inflacja (%/rok)</label><input type="number" id="goldRealRet" step="0.1" value="0" oninput="recalc()"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PORTFEL DYWIDENDOWY -->
+        <div class="inst-card" id="card-dividends">
+          <div class="inst-header">
+            <label><input type="checkbox" id="chk-dividends" onchange="toggleCard('dividends')"> 8. PORTFEL AKCJI DYWIDENDOWYCH – GPW + USA</label>
+            <span class="tag tag-tax">DYWIDENDY • GPW + USA</span>
+          </div>
+          <div class="inst-rules">
+            <strong>Zasady:</strong> Własny portfel spółek dywidendowych (GPW i USA). Dywidendy mogą być reinwestowane (akumulacja) lub wypłacane jako dochód emerytalny. Uwzględnia podatek Belki 19%, podatek u źródła (USA), koszty transakcyjne i przewalutowanie, inflację oraz trzy scenariusze. Wynik wpływa na kapitał i emeryturę w głównym kalkulatorze.
+          </div>
+          <div class="inst-body">
+            <div class="grid-3">
+              <div class="field"><label>Kapitał startowy (zł)</label><input type="number" id="divStartCapital2" value="10000" oninput="divSyncFromCard();recalc()"></div>
+              <div class="field"><label>Dopłata mies. (zł)</label><input type="number" id="divMonthlyContrib2" value="500" oninput="divSyncFromCard();recalc()"></div>
+              <div class="field"><label>Tryb</label><select id="divMode2" onchange="divSyncFromCard();recalc()"><option value="accumulation">Akumulacja</option><option value="payout">Emerytura (wypłata)</option></select></div>
+            </div>
+            <div class="field" style="margin-top:8px;font-size:.72rem;color:var(--muted);background:rgba(0,0,0,.25);padding:6px 9px;border-radius:6px">
+              Pełna konfiguracja spółek, proporcji, scenariuszy i podatków w zakładce <strong>💰 Portfel Dywidendowy</strong>.
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== ZAKŁADKA: WARIANTY ===================== -->
+  <div class="tab-panel" id="tab-profiles">
+    <div class="profile-bar">
+      <label>Użytkownik:</label>
+      <input type="text" id="userName" placeholder="np. Jan" value="Jan">
+      <label>Nazwa wariantu:</label>
+      <input type="text" id="variantName" placeholder="np. Zbalansowany">
+      <button class="btn" onclick="saveVariant()">💾 Zapisz wariant (lokalnie)</button>
+      <button class="btn secondary" onclick="refreshSavedList()">🔄 Odśwież</button>
+    </div>
+    <div class="section-box">
+      <h2 class="section-title">📁 Zapisane warianty (localStorage)</h2>
+      <div id="savedList" class="saved-list"><div class="empty">Ładowanie…</div></div>
+    </div>
+    <div class="section-box">
+      <h2 class="section-title">ℹ️ Jak to działa?</h2>
+      <p style="font-size:.85rem;color:var(--muted);margin:0">
+        Wpisz nazwę użytkownika i nazwę wariantu, ustaw parametry w zakładce <strong>Kalkulator</strong>, a następnie kliknij <strong>Zapisz wariant (chmura)</strong>.
+        Możesz zapisać wiele wariantów dla jednego użytkownika oraz wiele wariantów dla różnych użytkowników.
+        Dane są zapisywane w localStorage przeglądarki — widoczne tylko na tym urządzeniu i w tej przeglądarce.
+      </p>
+    </div>
+  </div>
+
+  <!-- ===================== ZAKŁADKA: PORÓWNANIE ===================== -->
+  <div class="tab-panel" id="tab-compare">
+    <div class="section-box">
+      <h2 class="section-title">📊 Porównanie wybranych wariantów</h2>
+      <div id="compareList" class="saved-list"><div class="empty">Ładowanie…</div></div>
+      <div style="margin-top:12px">
+        <button class="btn" onclick="renderComparison()">📈 Generuj porównanie</button>
+      </div>
+    </div>
+    <div class="compare-grid" id="compareCards"></div>
+    <div class="chart-container" style="height:440px">
+      <canvas id="compareChart"></canvas>
+    </div>
+  </div>
+
+  <!-- ===================== ZAKŁADKA: PORTFEL DYWIDENDOWY ===================== -->
+  <div class="tab-panel" id="tab-dividends">
+    <div class="section-box">
+      <h2 class="section-title">💰 Portfel Akcji Dywidendowych – GPW + USA</h2>
+      <p class="div-sub">Buduj prywatny portfel z polskich spółek GPW (10+ lat wypłat) oraz amerykańskich Dividend Aristocrats (25+ lat podwyżek dywidendy). Wynik trafia do głównej prognozy emerytalnej.</p>
+
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px">
+        <button class="btn" onclick="divShowSection('catalog')" id="divBtnCatalog">📋 Katalog spółek</button>
+        <button class="btn" onclick="divShowSection('portfolio')" id="divBtnPortfolio">📂 Mój portfel</button>
+        <button class="btn" onclick="divShowSection('engine')" id="divBtnEngine">⚙️ Parametry i scenariusze</button>
+        <button class="btn" onclick="divShowSection('reports')" id="divBtnReports">📈 Wykresy i raport</button>
+      </div>
+
+      <div id="divSecCatalog" class="div-box">
+        <div class="div-title">Katalog spółek dywidendowych <span style="font-weight:400;font-size:.72rem;color:var(--muted)">źródło: strefainwestorow.pl, relacje inwestorskie, Yahoo Finance</span></div>
+        <div class="div-grid">
+          <div class="div-field">
+            <label>Rynek</label>
+            <select id="divMarketFilter" onchange="divRenderCatalog()">
+              <option value="all">Wszystkie</option><option value="GPW">GPW (Polska)</option><option value="USA">USA (Arystokraci)</option>
+            </select>
+          </div>
+          <div class="div-field">
+            <label>Status</label>
+            <select id="divStatusFilter" onchange="divRenderCatalog()">
+              <option value="all">Wszystkie</option><option value="ZWERYFIKOWANA">Zweryfikowana</option><option value="NIEPEŁNE DANE">Niepełne dane</option><option value="NIE SPEŁNIA KRYTERIUM">Nie spełnia kryterium</option><option value="NIEAKTUALNE DANE">Nieaktualne dane</option>
+            </select>
+          </div>
+          <div class="div-field" style="grid-column:1/-1">
+            <label>Wyszukaj (nazwa / ticker / sektor)</label>
+            <input type="text" id="divSearch" placeholder="np. PGE, Coca-Cola, energetyka" oninput="divRenderCatalog()">
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:6px 0">
+          <span style="font-size:.72rem;color:var(--muted)">Sortuj:</span>
+          <button class="btn-small" onclick="divSetSort('dividendYield')">↕ Stopa dywidendy</button>
+          <button class="btn-small" onclick="divSetSort('years')">↕ Historia wypłat</button>
+          <button class="btn-small" onclick="divSetSort('price')">↕ Cena</button>
+          <button class="btn-small" onclick="divSetSort('dividendGrowth')">↕ Wzrost dywidendy</button>
+          <span id="divSortInfo" style="font-size:.7rem;color:var(--muted);margin-left:6px"></span>
+        </div>
+        <div class="table-box" style="max-height:420px">
+          <table class="div-table" id="divCatalogTable">
+            <thead><tr><th>Spółka</th><th>Ticker</th><th>Sektor</th><th>Rynek</th><th>Waluta</th><th>Stopa dyw.</th><th>Lata wypłat</th><th>Cena</th><th>Źródło</th><th>Status</th><th></th></tr></thead>
+            <tbody id="divCatalogBody"></tbody>
+          </table>
+        </div>
+        <div id="divCatalogEmpty" class="empty" style="display:none">Brak spółek spełniających filtry.</div>
+      </div>
+
+      <div id="divSecPortfolio" class="div-box" style="display:none">
+        <div class="div-title">Mój portfel dywidendowy</div>
+        <div class="div-grid">
+          <div class="div-field">
+            <label>Kapitał startowy (zł)</label>
+            <input type="number" id="divStartCapital" value="10000" oninput="divMarkDirty()">
+          </div>
+          <div class="div-field">
+            <label>Dopłata miesięczna (zł)</label>
+            <input type="number" id="divMonthlyContrib" value="500" oninput="divMarkDirty()">
+          </div>
+          <div class="div-field">
+            <label>Dopłata roczna (zł)</label>
+            <input type="number" id="divAnnualContrib" value="0" oninput="divMarkDirty()">
+          </div>
+          <div class="div-field">
+            <label>Waluta portfela</label>
+            <select id="divPortfolioCurrency" onchange="divMarkDirty()">
+              <option value="PLN">PLN</option><option value="USD">USD</option>
+            </select>
+          </div>
+        </div>
+        <div class="div-grid">
+          <div class="div-field">
+            <label>Podatek od dywidend (%)</label>
+            <input type="number" id="divTaxRate" value="19" step="0.1" oninput="divMarkDirty()">
+          </div>
+          <div class="div-field">
+            <label>Prowizja transakcyjna (%)</label>
+            <input type="number" id="divFeeRate" value="0" step="0.01" oninput="divMarkDirty()">
+          </div>
+          <div class="div-field">
+            <label>Koszt przewalutowania (%)</label>
+            <input type="number" id="divFxCost" value="0.5" step="0.01" oninput="divMarkDirty()">
+          </div>
+          <div class="div-field">
+            <label>Reinwestować dywidendy</label>
+            <select id="divReinvest" onchange="divMarkDirty()">
+              <option value="tak">TAK</option><option value="nie">NIE</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
+          <button class="btn-small" onclick="divOpenAddStock()">➕ Dodaj spółkę z katalogu</button>
+          <button class="btn-small secondary" onclick="divClearPortfolio()">🗑️ Wyczyść portfel</button>
+          <span id="divHoldingsCount" style="font-size:.72rem;color:var(--muted);margin-left:auto">0 spółek</span>
+        </div>
+        <div class="table-box" style="max-height:340px">
+          <table class="div-table">
+            <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Udział %</th><th>Dyw. roczna (brutto)</th><th>YoC %</th><th></th></tr></thead>
+            <tbody id="divHoldingsBody"></tbody>
+          </table>
+        </div>
+        <div id="divHoldingsEmpty" class="empty" style="display:none">Portfel jest pusty. Dodaj spółki z katalogu.</div>
+      </div>
+
+      <div id="divSecEngine" class="div-box" style="display:none">
+        <div class="div-title">Parametry symulacji i scenariusze</div>
+        <p class="div-sub">Wybierz scenariusz lub edytuj wartości ręcznie. Dwa tryby: <b>Akumulacja</b> (dywidendy reinwestowane) lub <b>Emerytura</b> (dywidendy wypłacane jako dochód).</p>
+        <div class="div-scenario" id="divScenarioChips"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">
+          <label style="font-size:.72rem;color:var(--muted)">Tryb:</label>
+          <select id="divMode" onchange="divMarkDirty()" style="width:auto;padding:6px 8px">
+            <option value="accumulation">AKUMULACJA – reinwestuj dywidendy</option>
+            <option value="payout">EMERYTURA – wypłacaj dywidendy jako dochód</option>
+          </select>
+          <label style="font-size:.72rem;color:var(--muted);margin-left:10px">Rok przejścia na emeryturę:</label>
+          <input type="number" id="divRetireYear" value="2051" oninput="divMarkDirty()" style="width:90px">
+        </div>
+        <div class="div-grid">
+          <div class="div-field"><label>Wzrost ceny akcji (%/rok)</label><input type="number" id="divPriceGrowth" value="6" step="0.1" oninput="divMarkDirty()"></div>
+          <div class="div-field"><label>Wzrost dywidendy (%/rok)</label><input type="number" id="divDivGrowth" value="3" step="0.1" oninput="divMarkDirty()"></div>
+          <div class="div-field"><label>Inflacja (%/rok)</label><input type="number" id="divInflation" value="3" step="0.1" oninput="divMarkDirty()"></div>
+          <div class="div-field"><label>Podatek USA u źródła (%)</label><input type="number" id="divUsWht" value="15" step="0.1" oninput="divMarkDirty()"></div>
+        </div>
+        <div class="div-grid">
+          <div class="div-field"><label>Kredyt podatkowy za podatek zagraniczny</label><select id="divFtc" onchange="divMarkDirty()" style="width:auto;padding:6px 8px"><option value="true">TAK – odlicz podatek zagraniczny</option><option value="false">NIE – nie odliczaj</option></select></div>
+          <div class="div-field"><label>Opakowanie podatkowe</label><select id="divWrapper" onchange="divMarkDirty()" style="width:auto;padding:6px 8px"><option value="standard">Standardowe (19% Belki)</option><option value="ike">IKE (0% Belki po 60 r.ż.)</option><option value="ikze">IKZE (10% zryczałtowany)</option></select></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="btn" onclick="divRunSimulation()">▶ Oblicz wszystkie scenariusze</button>
+          <button class="btn secondary" onclick="divResetToDefaults()">↩ Przywróć domyślne</button>
+        </div>
+      </div>
+
+      <div id="divSecReports" class="div-box" style="display:none">
+        <div class="div-title">Wyniki symulacji</div>
+        <div class="div-kpi" id="divResultsKpi"></div>
+        <div class="div-hub">
+          <div class="div-col"><div class="chart-container div"><canvas id="divChartValue"></canvas></div></div>
+          <div class="div-col"><div class="chart-container div"><canvas id="divChartDividends"></canvas></div></div>
+        </div>
+        <div class="div-hub">
+          <div class="div-col full"><div class="chart-container div"><canvas id="divChartScenarios"></canvas></div></div>
+        </div>
+        <div class="div-hub" style="margin-top:8px">
+          <div class="div-col"><div class="chart-container div"><canvas id="divChartShares"></canvas></div></div>
+          <div class="div-col"><div class="chart-container div"><canvas id="divChartContrib"></canvas></div></div>
+        </div>
+        <div class="table-box" style="margin-top:8px;max-height:400px">
+          <table class="div-table">
+            <thead><tr><th>Rok</th><th>Wpłaty własne</th><th>Wartość portfela (nom.)</th><th>Wartość portfela (realnie)</th><th>Dywidenda brutto (rok)</th><th>Dywidenda netto (rok)</th><th>Liczba akcji</th><th>Dochód mies. na emeryturę</th></tr></thead>
+            <tbody id="divAnnualTable"></tbody>
+          </table>
+        </div>
+        <div class="div-risk">
+          <b>⚠️ Informacja o ryzyku:</b> Żadna spółka nie gwarantuje wypłaty dywidendy. Wysokość dywidendy zależy od wyników finansowych spółki i decyzji jej organów. Historyczna regularność wypłat ani wieloletni wzrost dywidendy nie gwarantują kontynuacji w przyszłości. Cena akcji może spadać, a dywidenda może zostać obniżona lub zawieszona.<br>
+          Wysoka stopa dywidendy nie oznacza automatycznie atrakcyjnej inwestycji. Historyczna stopa dywidendy nie jest gwarancją przyszłego dochodu. Spadek ceny akcji może sztucznie zwiększyć bieżącą stopę dywidendy. Wyniki symulacji to szacunki, nie gwarancje.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================== DANE ================== */
+const BONDS_DATA = {
+  OTS:{name:'OTS (3-mies.)',y1:0.0200,type:'fixed',margin:0.0200,fee:0.00,desc:'Stałe 2,00% przez 3 mies., wykup 0 zł.'},
+  ROR:{name:'ROR (1-roczne)',y1:0.0400,type:'nbp',margin:0.0000,fee:0.005,desc:'1. mies. 4,00%, potem stopa NBP (przyjęto inf.+0,5%), wykup 0,50 zł.'},
+  DOR:{name:'DOR (2-letnie)',y1:0.0415,type:'nbp',margin:0.0015,fee:0.007,desc:'1. mies. 4,15%, potem stopa NBP + 0,15%, wykup 0,70 zł.'},
+  TOS:{name:'TOS (3-letnie)',y1:0.0440,type:'fixed',margin:0.0440,fee:0.010,desc:'Stałe 4,40% rocznie przez 3 lata, wykup 1,00 zł.'},
+  COI:{name:'COI (4-letnie)',y1:0.0475,type:'inf',margin:0.0150,fee:0.020,desc:'1. rok 4,75%, lata 2–4: inflacja + 1,50%, wykup 2,00 zł.'},
+  EDO:{name:'EDO (10-letnie)',y1:0.0535,type:'inf',margin:0.0200,fee:0.030,desc:'1. rok 5,35%, lata 2–10: inflacja + 2,00%, wykup 3,00 zł.'},
+  ROS:{name:'ROS (6-letnie 800+)',y1:0.0500,type:'inf',margin:0.0200,fee:0.020,desc:'Tylko 800+. 1. rok 5,00%, potem inflacja + 2,00%, wykup 2,00 zł.'},
+  ROD:{name:'ROD (12-letnie 800+)',y1:0.0560,type:'inf',margin:0.0250,fee:0.030,desc:'Tylko 800+. 1. rok 5,60%, potem inflacja + 2,50%, wykup 3,00 zł.'}
+};
+
+let chartObj = null;
+let compareChartObj = null;
+
+/* ================== NARZĘDZIA ================== */
+function fmt(n){ return Math.round(n).toLocaleString('pl-PL') + ' zł'; }
+function $(id){ return document.getElementById(id); }
+function val(id){ const e=$(id); return e ? e.value : ''; }
+function num(id){ const v=parseFloat(val(id)); return isNaN(v)?0:v; }
+function chk(id){ const e=$('chk-'+id); return e ? e.checked : false; }
+
+function switchTab(tab, btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  $('tab-'+tab).classList.add('active');
+  btn.classList.add('active');
+  if(tab==='compare'){ refreshCompareList(); }
+  if(tab==='profiles'){ refreshSavedList(); }
+}
+
+function toggleCard(id){
+  const card=$('card-'+id);
+  if(chk(id)) card.classList.add('checked'); else card.classList.remove('checked');
+  recalc();
+}
+
+function updateBondInfo(){
+  const b=BONDS_DATA[val('bondType')];
+  if(b) $('bond-desc').innerHTML = '<strong>'+b.name+':</strong> '+b.desc;
+}
+
+/* ================== DATA URODZENIA + PŁEĆ ================== */
+function onBirthOrGenderChange(){
+  const birth = val('birthDate');
+  const gender = val('gender');
+  const currentYear = parseInt(val('currentYear')) || 2026;
+
+  // Ustaw domyślny wiek emerytalny według płci
+  if(gender === 'K'){
+    $('retireAge').value = 60;
+  } else {
+    $('retireAge').value = 65;
+  }
+
+  // Wylicz obecny wiek z daty urodzenia
+  if(birth){
+    const birthDate = new Date(birth);
+    const birthYear = birthDate.getFullYear();
+    const age = currentYear - birthYear;
+    // Korekta jeśli urodziny jeszcze nie minęły w bieżącym roku (przybliżenie)
+    $('currentAge').value = Math.max(0, age);
+  }
+
+  updateRetireCounter();
+  recalc();
+}
+
+/* ================== ODCZYT / ZAPIS STANU ================== */
+const ALL_IDS = [
+  'birthDate','gender','currentYear','currentAge','retireAge','retireMonth','lifeExpectancy','inflation',
+  'targetNet','zusNet','payoutMode',
+  'ppkSalary','ppkStart','ppkRealRet',
+  'ikeStart','ikeMonthly','ikeRealRet','ikeFx',
+  'ikzeStart','ikzeMonthly','ikzeRealRet','ikzePit',
+  'okiStockStart','okiStockMonthly','okiStockRet',
+  'okiBondEtfStart','okiBondEtfMonthly','okiBondEtfRet',
+  'bondType','bondWrapper','bondStart','bondMonthly',
+  'ssStart','ssMonthly','ssRate',
+  'cashStart','cashMonthly','cashFxGain',
+  'goldStart','goldMonthly','goldRealRet',
+  'divStartCapital','divMonthlyContrib','divAnnualContrib','divPortfolioCurrency','divTaxRate','divFeeRate','divFxCost','divReinvest',
+  'divMode','divRetireYear','divPriceGrowth','divDivGrowth','divInflation','divUsWht','divFtc','divWrapper',
+  'divMarketFilter','divStatusFilter','divSearch',
+  'divStartCapital2','divMonthlyContrib2','divMode2'
+];
+const ALL_CHECKS = ['ppk','ike','ikze','okiStock','okiBondEtf','treasury','smartSaver','cash','gold','dividends'];
+
+function collectState(){
+  const s = {values:{}, checks:{}};
+  ALL_IDS.forEach(id=>{ const e=$(id); if(e) s.values[id]=e.value; });
+  ALL_CHECKS.forEach(id=>{ const e=$('chk-'+id); if(e) s.checks[id]=e.checked; });
+  return s;
+}
+function applyState(s){
+  if(!s) return;
+  ALL_IDS.forEach(id=>{ if(s.values && s.values[id]!==undefined && $(id)) $(id).value=s.values[id]; });
+  ALL_CHECKS.forEach(id=>{ if(s.checks && s.checks[id]!==undefined && $('chk-'+id)) $('chk-'+id).checked=s.checks[id]; });
+  ALL_CHECKS.forEach(id=>toggleCard(id));
+  updateBondInfo();
+}
+
+/* ================== LOGIKA OBLICZEŃ ================== */
+
+// --- PORTFEL DYWIDENDOWY: stan, baza spółek i silnik obliczeniowy ---
+window.dividendHoldings = window.dividendHoldings || [];
+window.dividendCatalog = window.dividendCatalog || [];
+window.dividendFxRate = window.dividendFxRate || 4.00;
+
+function numDef(id, def){ const v = num(id); return isFinite(v) ? v : def; }
+
+function dividendPortfolioCalc(){
+  const useDiv = chk('dividends');
+  if(!useDiv) return {nom:0, real:0, contrib:0, taxes:0, monthlyDivNet:0, annual:[]};
+
+  const currentYear = parseInt(val('currentYear'))||2026;
+  const currentAge = parseInt(val('currentAge'))||47;
+  const retireAge = parseInt(val('retireAge'))||65;
+  const retireMonth = parseInt(val('retireMonth'))||8;
+  const retireYear = currentYear + Math.max(1, retireAge - currentAge);
+  const inflation = num('inflation')/100;
+
+  const startCapital = numDef('divStartCapital', numDef('divStartCapital2', 0));
+  const monthlyContrib = numDef('divMonthlyContrib', numDef('divMonthlyContrib2', 0));
+  const annualContrib = num('divAnnualContrib')||0;
+  const taxRate = num('divTaxRate')/100 || 0.19;
+  const feeRate = num('divFeeRate')/100 || 0;
+  const fxCost = num('divFxCost')/100 || 0.005;
+  const reinvest = val('divReinvest')==='tak';
+  const mode = val('divMode') || val('divMode2') || 'accumulation';
+  const priceGrowth = num('divPriceGrowth')/100 || 0;
+  const divGrowth = num('divDivGrowth')/100 || 0;
+  const usWht = num('divUsWht')/100 || 0.15;
+  const ftc = val('divFtc')==='true';
+  const wrapper = val('divWrapper') || 'standard';
+
+  const holdings = window.dividendHoldings || [];
+  let portfolioValue = startCapital;
+  let totalContrib = startCapital;
+  let totalTaxes = 0;
+  let totalDivGross = 0;
+  let totalDivNet = 0;
+  const sharesCount = holdings.reduce((s,h)=>s+(h.shares||0),0);
+
+  const monthsToRetire = Math.max(1,(retireYear - currentYear)*12 + (retireMonth - 8));
+  const mPrice = Math.pow(1+priceGrowth, 1/12) - 1;
+  const mDiv = Math.pow(1+divGrowth, 1/12) - 1;
+
+  const annual = [];
+  let monthsElapsed = 0;
+
+  for(let y=currentYear+1; y<=retireYear; y++){
+    const monthsInYear = (y===retireYear) ? retireMonth : 12;
+    const yearIdx = y - currentYear;
+    const infFactor = Math.pow(1+inflation, yearIdx);
+
+    let yearDivGross = 0, yearDivNet = 0, yearContrib = 0;
+
+    for(let m=0; m<monthsInYear; m++){
+      monthsElapsed++;
+
+      // Miesięczna dopłata
+      if(monthlyContrib>0){
+        const fee = monthlyContrib*feeRate;
+        totalTaxes += fee;
+        portfolioValue += (monthlyContrib - fee);
+        totalContrib += monthlyContrib;
+        yearContrib += monthlyContrib;
+      }
+      // Roczna dopłata (pierwszy miesiąc roku)
+      if(m===0 && annualContrib>0){
+        const fee = annualContrib*feeRate;
+        totalTaxes += fee;
+        portfolioValue += (annualContrib - fee);
+        totalContrib += annualContrib;
+        yearContrib += annualContrib;
+      }
+
+      // Wzrost ceny akcji (niezależny od dywidendy)
+      portfolioValue *= (1+mPrice);
+
+      // Dywidenda miesięczna brutto — liczona z niezależnej stopy dywidendy per spółka
+      const portfolioYield = holdings.reduce((sum,h)=>{
+        const curPrice = (h.price||0) * Math.pow(1+priceGrowth, monthsElapsed/12);
+        const curDiv = (h.dividend||0) * Math.pow(1+divGrowth, monthsElapsed/12);
+        const shares = h.shares||0;
+        const curYield = curPrice>0 ? curDiv/curPrice : 0;
+        return sum + shares * curPrice * curYield;
+      }, 0);
+      const monthDivGross = portfolioYield / 12;
+
+      // Podatek — odrębnie PLN i USD (podatek u źródła, kredyt podatkowy, IKE/IKZE)
+      let taxOnDiv = 0;
+      const hasUsd = holdings.some(h=>(h.currency||'PLN')==='USD');
+      if(wrapper==='ike'){
+        taxOnDiv = 0;
+      } else if(wrapper==='ikze'){
+        taxOnDiv = monthDivGross * 0.10;
+      } else if(hasUsd){
+        const wht = monthDivGross * usWht;
+        taxOnDiv = ftc ? Math.max(0, monthDivGross*taxRate - wht) : (monthDivGross*taxRate + wht);
+      } else {
+        taxOnDiv = monthDivGross * taxRate;
+      }
+      // Koszt przewalutowania na dywidendach USD
+      if(hasUsd) totalTaxes += monthDivGross * fxCost;
+
+      totalTaxes += taxOnDiv;
+      yearContrib += 0;
+      const monthDivNet = monthDivGross - taxOnDiv;
+      yearDivGross += monthDivGross;
+      yearDivNet += monthDivNet;
+      totalDivGross += monthDivGross;
+      totalDivNet += monthDivNet;
+
+      if(reinvest && monthDivNet>0){
+        // Reinwestuj netto — dokup jednostki, pomniejszone o prowizję
+        const netForInvest = monthDivNet * (1 - feeRate);
+        portfolioValue += netForInvest;
+        totalTaxes += monthDivNet * feeRate;
+      }
+      // W trybie wypłaty dywidenda netto nie zwiększa wartości portfela akcji (dochód osobno)
+    }
+
+    const discount = Math.pow(1+inflation, monthsElapsed/12);
+    annual.push({
+      year: y,
+      contrib: Math.round(yearContrib),
+      nom: Math.round(portfolioValue),
+      real: Math.round(portfolioValue/discount),
+      divGross: Math.round(yearDivGross),
+      divNet: Math.round(yearDivNet),
+      shares: sharesCount,
+      monthlyIncome: reinvest ? 0 : Math.round(yearDivNet/12)
+    });
+  }
+
+  const finalNom = portfolioValue;
+  const finalReal = finalNom / Math.pow(1+inflation, monthsElapsed/12);
+  const monthlyDivNet = reinvest ? 0 : (totalDivNet / monthsToRetire);
+
+  return {nom: finalNom, real: finalReal, contrib: totalContrib, taxes: totalTaxes, monthlyDivNet: monthlyDivNet, annual: annual};
+}
+function recalc(){
+  const currentYear = parseInt(val('currentYear'))||2026;
+  const currentAge = parseInt(val('currentAge'))||47;
+  const retireAge = parseInt(val('retireAge'))||65;
+  const retireMonth = parseInt(val('retireMonth'))||8;
+  const lifeExpectancy = parseInt(val('lifeExpectancy'))||80;
+  const inflation = num('inflation')/100;
+  const targetNet = num('targetNet')||5000;
+  const zusNet = num('zusNet')||0;
+  const payoutMode = val('payoutMode');
+  const divRes = dividendPortfolioCalc();
+
+  const usePPK = chk('ppk');
+  const useIKE = chk('ike');
+  const useIKZE = chk('ikze');
+  const useOkiStock = chk('okiStock');
+  const useOkiBondEtf = chk('okiBondEtf');
+  const useTreasury = chk('treasury');
+  const useSS = chk('smartSaver');
+  const useCash = chk('cash');
+  const useGold = chk('gold');
+  const useDiv = chk('dividends');
+
+  const ppkSalary = num('ppkSalary');
+  let ppkBal = usePPK ? num('ppkStart') : 0;
+  const ppkRealRet = num('ppkRealRet')/100;
+
+  let ikeBal = useIKE ? num('ikeStart') : 0;
+  const ikeMonthlyBase = useIKE ? num('ikeMonthly') : 0;
+  const ikeRealRet = num('ikeRealRet')/100;
+  const ikeFx = num('ikeFx')/100;
+  if(useIKE) ikeBal *= (1-ikeFx);
+
+  // IKZE
+  let ikzeBal = useIKZE ? num('ikzeStart') : 0;
+  const ikzeMonthlyBase = useIKZE ? num('ikzeMonthly') : 0;
+  const ikzeRealRet = num('ikzeRealRet')/100;
+  const ikzePit = num('ikzePit')/100;
+  const IKZE_LIMIT_2027 = 12039.60;
+
+  let okiStockBal = useOkiStock ? num('okiStockStart') : 0;
+  const okiStockMonthlyBase = useOkiStock ? num('okiStockMonthly') : 0;
+  const okiStockRet = num('okiStockRet')/100;
+
+  let okiBondEtfBal = useOkiBondEtf ? num('okiBondEtfStart') : 0;
+  const okiBondEtfMonthlyBase = useOkiBondEtf ? num('okiBondEtfMonthly') : 0;
+  const okiBondEtfRet = num('okiBondEtfRet')/100;
+
+  const bondCode = val('bondType');
+  const bondSpec = BONDS_DATA[bondCode] || BONDS_DATA.EDO;
+  const bondWrapper = val('bondWrapper');
+  let bondBal = useTreasury ? num('bondStart') : 0;
+  const bondMonthlyBase = useTreasury ? num('bondMonthly') : 0;
+
+  let ssBal = useSS ? num('ssStart') : 0;
+  const ssMonthlyBase = useSS ? num('ssMonthly') : 0;
+  const ssRateHigh = num('ssRate')/100;
+
+  let cashBal = useCash ? num('cashStart') : 0;
+  const cashMonthlyBase = useCash ? num('cashMonthly') : 0;
+  const cashFxGain = num('cashFxGain')/100;
+
+  let goldBal = useGold ? num('goldStart') : 0;
+  const goldMonthlyBase = useGold ? num('goldMonthly') : 0;
+  const goldRealRet = num('goldRealRet')/100;
+  if(useGold) goldBal *= 0.96;
+
+  let totalContrib = ppkBal + (useIKE?num('ikeStart'):0) + (useIKZE?num('ikzeStart'):0) + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + (useGold?num('goldStart'):0) + divRes.contrib;
+  let totalTaxesAndFees = (useIKE ? num('ikeStart')*ikeFx : 0) + (useGold ? num('goldStart')*0.04 : 0) + divRes.taxes;
+  let totalIkzeTaxRefund = 0; // suma zwrotów PIT z IKZE (doliczana do kapitału)
+
+  const yearsToRetire = Math.max(1, retireAge - currentAge);
+  const retireYear = currentYear + yearsToRetire;
+
+  const ppkNom = (1+inflation)*(1+ppkRealRet)-1;
+  const ppkM = Math.pow(1+ppkNom,1/12)-1;
+  const ikeNom = (1+inflation)*(1+ikeRealRet)-1;
+  const ikeM = Math.pow(1+ikeNom,1/12)-1;
+  const ikzeNom = (1+inflation)*(1+ikzeRealRet)-1;
+  const ikzeM = Math.pow(1+ikzeNom,1/12)-1;
+  const okiStockM = Math.pow(1+okiStockRet,1/12)-1;
+  const okiBondEtfM = Math.pow(1+okiBondEtfRet,1/12)-1;
+  const cashM = Math.pow(1+cashFxGain,1/12)-1;
+  const goldNom = (1+inflation)*(1+goldRealRet)-1;
+  const goldM = Math.pow(1+goldNom,1/12)-1;
+
+  const labels = [];
+  const cContrib = [], cNomTotal = [], cRealTotal = [], cNetProfit = [];
+  const tbody = $('simTable'); tbody.innerHTML = '';
+  let monthsElapsed = 0;
+
+  for(let y=currentYear+1; y<=retireYear; y++){
+    const monthsInYear = (y===retireYear) ? retireMonth : 12;
+    const yearIdx = y - currentYear;
+    const infFactor = Math.pow(1+inflation, yearIdx);
+
+    let bondAnnualRate = bondSpec.y1;
+    if(yearIdx>1){
+      if(bondSpec.type==='inf') bondAnnualRate = inflation + bondSpec.margin;
+      else if(bondSpec.type==='nbp') bondAnnualRate = inflation + 0.005 + bondSpec.margin;
+      else bondAnnualRate = bondSpec.y1;
+    }
+    const bondM = Math.pow(1+bondAnnualRate,1/12)-1;
+
+    const mPPK = usePPK ? (ppkSalary*0.035 + 20)*infFactor : 0;
+    const mIKE = ikeMonthlyBase*infFactor;
+    const mIKZE = ikzeMonthlyBase*infFactor;
+    const mOkiStock = okiStockMonthlyBase*infFactor;
+    const mOkiBondEtf = okiBondEtfMonthlyBase*infFactor;
+    const mBond = bondMonthlyBase*infFactor;
+    const mSS = ssMonthlyBase*infFactor;
+    const mCash = cashMonthlyBase*infFactor;
+    const mGold = goldMonthlyBase*infFactor;
+
+    let yearTax = 0;
+
+    // Roczny limit IKZE – sprawdzamy sumę wpłat w roku
+    let ikzeYearContrib = 0;
+
+    for(let m=0; m<monthsInYear; m++){
+      monthsElapsed++;
+      if(usePPK){ ppkBal=(ppkBal+mPPK)*(1+ppkM); totalContrib+=mPPK; }
+      if(useIKE){
+        const fxCost=mIKE*ikeFx; totalTaxesAndFees+=fxCost;
+        ikeBal=(ikeBal+(mIKE-fxCost))*(1+ikeM); totalContrib+=mIKE;
+      }
+      if(useIKZE){
+        // Limit roczny IKZE (2027)
+        const remainingLimit = Math.max(0, IKZE_LIMIT_2027 - ikzeYearContrib);
+        const actualContribution = Math.min(mIKZE, remainingLimit);
+        ikzeYearContrib += actualContribution;
+        // Zwrot PIT doliczany do kapitału (natychmiast)
+        const taxRefund = actualContribution * ikzePit;
+        totalIkzeTaxRefund += taxRefund;
+        ikzeBal = (ikzeBal + actualContribution + taxRefund) * (1+ikzeM);
+        totalContrib += actualContribution;
+      }
+      if(useOkiStock){ okiStockBal=(okiStockBal+mOkiStock)*(1+okiStockM); totalContrib+=mOkiStock; }
+      if(useOkiBondEtf){ okiBondEtfBal=(okiBondEtfBal+mOkiBondEtf)*(1+okiBondEtfM); totalContrib+=mOkiBondEtf; }
+      if(useTreasury){
+        const prevBond=bondBal;
+        bondBal=(bondBal+mBond)*(1+bondM);
+        totalContrib+=mBond;
+        if(bondWrapper==='standard'){
+          const grossGain=bondBal-prevBond-mBond;
+          const belka=grossGain*0.19;
+          bondBal-=belka; yearTax+=belka;
+        }
+      }
+      if(useSS){
+        const prevSS=ssBal;
+        const partHigh=Math.min(ssBal,5000);
+        const partLow=Math.max(0,ssBal-5000);
+        const rHighM=Math.pow(1+ssRateHigh,1/12)-1;
+        const rLowM=Math.pow(1+0.005,1/12)-1;
+        const grossInterest=partHigh*rHighM+partLow*rLowM;
+        const belkaSS=grossInterest*0.19;
+        ssBal=prevSS+mSS+(grossInterest-belkaSS);
+        yearTax+=belkaSS; totalContrib+=mSS;
+      }
+      if(useCash){ cashBal=(cashBal+mCash)*(1+cashM); totalContrib+=mCash; }
+      if(useGold){
+        const spread=mGold*0.04; totalTaxesAndFees+=spread;
+        goldBal=(goldBal+(mGold-spread))*(1+goldM); totalContrib+=mGold;
+      }
+    }
+
+    const oki25Assets = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
+    const excessOKI25 = Math.max(0, oki25Assets-25000);
+    const totalOKIAssets = okiStockBal + okiBondEtfBal + Math.min(oki25Assets,25000);
+    const excessOKI100 = Math.max(0, totalOKIAssets-100000);
+    const okiTax = (excessOKI25 + excessOKI100) * 0.0085 * (monthsInYear/12);
+    if(okiTax>0){
+      yearTax+=okiTax;
+      const okiPool=okiStockBal+okiBondEtfBal+oki25Assets;
+      if(okiPool>0){
+        okiStockBal -= okiTax*(okiStockBal/okiPool);
+        okiBondEtfBal -= okiTax*(okiBondEtfBal/okiPool);
+        if(useTreasury && bondWrapper==='oki25') bondBal -= okiTax*(oki25Assets/okiPool);
+      }
+    }
+    totalTaxesAndFees += yearTax;
+
+    const ikeNet = useIKE ? ikeBal*(1-ikeFx) : 0;
+    const okiCombined = okiStockBal + okiBondEtfBal + ((useTreasury && bondWrapper==='oki25') ? bondBal : 0);
+    const treasuryOutsideOki = (useTreasury && bondWrapper!=='oki25') ? bondBal : 0;
+    const totalNom = ppkBal + ikeNet + ikzeBal + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal + divRes.nom;
+    const discount = Math.pow(1+inflation, monthsElapsed/12);
+    const totalReal = totalNom/discount;
+    const realGainLoss = totalReal - totalContrib;
+
+    const labelY = (y===retireYear) ? (y+' (m.'+retireMonth+')') : (''+y);
+
+    labels.push(labelY);
+    cContrib.push(Math.round(totalContrib));
+    cNomTotal.push(Math.round(totalNom));
+    cRealTotal.push(Math.round(totalReal));
+    cNetProfit.push(Math.round(realGainLoss));
+
+    const gainColor = realGainLoss >= 0 ? '#10b981' : '#ef4444';
+    const gainPrefix = realGainLoss >= 0 ? '+' : '';
+
+    const tr=document.createElement('tr');
+    tr.innerHTML =
+      '<td><strong>'+labelY+'</strong> ('+(currentAge+yearIdx)+' l.)</td>'+
+      '<td>'+fmt(ppkBal)+'</td>'+
+      '<td>'+fmt(ikeNet)+'</td>'+
+      '<td>'+fmt(ikzeBal)+'</td>'+
+      '<td>'+fmt(okiCombined)+'</td>'+
+      '<td>'+fmt(treasuryOutsideOki)+'</td>'+
+      '<td>'+fmt(ssBal)+'</td>'+
+      '<td>'+fmt(cashBal)+'</td>'+
+      '<td>'+fmt(goldBal)+'</td>'+
+      '<td style="color:#f87171;">'+(yearTax>0?'-'+fmt(yearTax):'0 zł')+'</td>'+
+      '<td style="color:#94a3b8;">'+fmt(totalContrib)+'</td>'+
+      '<td><strong>'+fmt(totalNom)+'</strong></td>'+
+      '<td style="color:#a855f7;font-weight:700;">'+fmt(totalReal)+'</td>'+
+      '<td style="color:'+gainColor+';font-weight:700;">'+gainPrefix+fmt(realGainLoss)+'</td>';
+    tbody.appendChild(tr);
+  }
+
+  const finalIke = useIKE ? ikeBal*(1-ikeFx) : 0;
+  totalTaxesAndFees += useIKE ? ikeBal*ikeFx : 0;
+  const oki25End = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
+  const oki100End = okiStockBal + okiBondEtfBal + Math.min(oki25End,25000);
+  const finalNom = ppkBal + finalIke + ikzeBal + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + goldBal + divRes.nom;
+  const finalReal = finalNom/Math.pow(1+inflation, monthsElapsed/12);
+  const netProfit = finalNom - totalContrib;
+
+  const retireYears = Math.max(1, lifeExpectancy-retireAge);
+  const retireMonths = retireYears*12;
+  let monthlyPrivateReal = divRes.monthlyDivNet;
+  if(payoutMode==='lumpsum'){
+    monthlyPrivateReal = finalReal/retireMonths;
+  } else {
+    const rM = Math.pow(1+0.015,1/12)-1;
+    monthlyPrivateReal = finalReal*(rM/(1-Math.pow(1+rM,-retireMonths)));
+  }
+  const totalPension = zusNet + monthlyPrivateReal;
+
+  $('kpiRealTotal').innerText = fmt(finalReal);
+  $('kpiNomTotal').innerText = 'Nominalnie: '+fmt(finalNom);
+  $('kpiNetProfit').innerText = (netProfit>=0?'+':'')+fmt(netProfit);
+  $('kpiContrib').innerText = 'Suma wpłat: '+fmt(totalContrib);
+  $('kpiTaxes').innerText = fmt(totalTaxesAndFees);
+  $('kpiPension').innerText = fmt(totalPension)+' / mies.';
+
+  const divMonthly = divRes.monthlyDivNet||0;
+  const privateFromCapital = monthlyPrivateReal - divMonthly;
+  $('kpiDividends').innerText = fmt(divMonthly)+' / mies.';
+  $('kpiDivSub').innerHTML = 'ZUS: '+fmt(zusNet)+' zł • Inne instrumenty: '+fmt(privateFromCapital)+' zł • Dywidendy: '+fmt(divMonthly)+' zł • Łącznie: '+fmt(totalPension)+' zł';
+
+  const goalBox=$('kpiGoalBox'); const goalStatus=$('kpiGoalStatus');
+  if(totalPension>=targetNet){
+    goalBox.className='kpi';
+    goalStatus.innerHTML='✅ Cel osiągnięty (+'+fmt(totalPension-targetNet)+' nadwyżki)';
+  } else {
+    goalBox.className='kpi bad';
+    goalStatus.innerHTML='⚠️ Brakuje '+fmt(targetNet-totalPension)+' / mies.';
+  }
+
+  $('oki25Status').innerHTML = 'Limit OKI25 (obligacje): <strong style="color:'+(oki25End>25000?'#f87171':'#34d399')+'">'+fmt(oki25End)+' / 25 000 zł</strong>';
+  $('oki100Status').innerHTML = 'Limit OKI100 (łącznie OKI): <strong style="color:'+(oki100End>100000?'#f87171':'#34d399')+'">'+fmt(oki100End)+' / 100 000 zł</strong>';
+
+  drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit);
+
+  return {finalNom, finalReal, totalPension, totalContrib, totalTaxesAndFees, netProfit, monthlyPrivateReal, totalIkzeTaxRefund, dividendMonthlyNet: divRes.monthlyDivNet, dividendNom: divRes.nom, dividendAnnual: divRes.annual};
+}
+
+/* === WYKRES LINIOWY === */
+function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  if (chartObj) chartObj.destroy();
+
+  // Ustal zakres prawej osi (zysk/strata), żeby zawsze pokazywała ujemne wartości
+  const minProfit = Math.min(0, ...cNetProfit);
+  const maxProfit = Math.max(0, ...cNetProfit);
+  const profitPad = Math.max(500, Math.abs(maxProfit - minProfit) * 0.15);
+  const y1Min = minProfit - profitPad;
+  const y1Max = maxProfit + profitPad;
+
+  chartObj = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: 'Kwota na kontach (po podatkach)',
+          data: cNomTotal,
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59, 130, 246, 0.12)',
+          fill: true,
+          tension: 0.3,
+          borderWidth: 3,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Wartość dziś (po inflacji)',
+          data: cRealTotal,
+          borderColor: '#a855f7',
+          backgroundColor: 'rgba(168, 85, 247, 0.08)',
+          fill: true,
+          tension: 0.3,
+          borderWidth: 2.5,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Wpłacony kapitał',
+          data: cContrib,
+          borderColor: '#94a3b8',
+          borderDash: [6, 4],
+          backgroundColor: 'transparent',
+          tension: 0.3,
+          borderWidth: 2,
+          yAxisID: 'y'
+        },
+        {
+          label: 'Realny zysk / strata (> inflacja)',
+          data: cNetProfit,
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.12)',
+          fill: {
+            target: 'origin',
+            above: 'rgba(16, 185, 129, 0.15)',
+            below: 'rgba(239, 68, 68, 0.18)'
+          },
+          tension: 0.3,
+          borderWidth: 2.5,
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        title: {
+          display: true,
+          text: 'Kapitał, wartość realna oraz zysk/strata względem inflacji',
+          color: '#f8fafc', font: { size: 14 }
+        },
+        legend: { labels: { color: '#cbd5e1', font: { size: 11 } } },
+        tooltip: {
+          callbacks: {
+            label: function(ctx) {
+              const v = ctx.parsed.y;
+              const prefix = (ctx.dataset.yAxisID === 'y1' && v >= 0) ? '+' : '';
+              return ctx.dataset.label + ': ' + prefix + Math.round(v).toLocaleString('pl-PL') + ' zł';
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#94a3b8' },
+          grid: { color: 'rgba(255,255,255,0.04)' }
+        },
+        y: {
+          position: 'left',
+          ticks: {
+            color: '#94a3b8',
+            callback: v => v.toLocaleString('pl-PL') + ' zł'
+          },
+          grid: { color: 'rgba(255,255,255,0.07)' },
+          title: {
+            display: true,
+            text: 'Kapitał (zł)',
+            color: '#94a3b8',
+            font: { size: 11 }
+          }
+        },
+        y1: {
+          position: 'right',
+          min: y1Min,
+          max: y1Max,
+          ticks: {
+            color: '#10b981',
+            callback: v => {
+              const prefix = v >= 0 ? '+' : '';
+              return prefix + Math.round(v).toLocaleString('pl-PL') + ' zł';
+            }
+          },
+          grid: { drawOnChartArea: false },
+          title: {
+            display: true,
+            text: 'Zysk / strata realna (zł)',
+            color: '#10b981',
+            font: { size: 11 }
+          }
+        }
+      }
+    }
+  });
+}
+
+/* ================== BAZA SPÓŁEK DYWIDENDOWYCH ================== */
+
+window.dividendHoldings = window.dividendHoldings || [];
+window.dividendFxRate = window.dividendFxRate || 4.00;
+window.dividendSort = { field:'dividendYield', dir:'desc' };
+
+window.dividendCatalog = [
+  { name:'Neuca', ticker:'NEU.WA', sector:'Farmacja', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Asseco Poland', ticker:'ACP.WA', sector:'IT / oprogramowanie', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Asseco Business Solutions', ticker:'ABS.WA', sector:'IT / oprogramowanie', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Budimex', ticker:'BDX.WA', sector:'Budownictwo', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Asseco SEE', ticker:'ASE.WA', sector:'IT / oprogramowanie', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Grupa Kęty', ticker:'KTY.WA', sector:'Aluminium / opakowania', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Dom Development', ticker:'DOM.WA', sector:'Deweloper', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Giełda Papierów Wartościowych', ticker:'GPW.WA', sector:'Finanse / giełda', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
+  { name:'Chevron', ticker:'CVX', sector:'Energia', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'Medtronic', ticker:'MDT', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'NextEra Energy', ticker:'NEE', sector:'Energia odnawialna / utilities', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'Procter & Gamble', ticker:'PG', sector:'Produkty konsumpcyjne', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:"McDonald's", ticker:'MCD', sector:'Gastronomia / detal', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'Coca-Cola', ticker:'KO', sector:'Napoje', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'Johnson & Johnson', ticker:'JNJ', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'AbbVie', ticker:'ABBV', sector:'Farmacja', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'Abbott Laboratories', ticker:'ABT', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
+  { name:'ExxonMobil', ticker:'XOM', sector:'Energia', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' }
+];
+
+function divFmt(n){ return (Math.round(n||0)).toLocaleString('pl-PL',{minimumFractionDigits:0,maximumFractionDigits:2})+' zł'; }
+
+function divStatusBadge(status){
+  const cls = status==='ZWERYFIKOWANA'?'badge-ok' : status==='NIEPEŁNE DANE'?'badge-warn' : status==='NIE SPEŁNIA KRYTERIUM'?'badge-bad' : 'badge-off';
+  return '<span class="badge '+cls+'">'+status+'</span>';
+}
+
+function divSetSort(field){
+  if(window.dividendSort.field===field){ window.dividendSort.dir = window.dividendSort.dir==='asc'?'desc':'asc'; }
+  else { window.dividendSort.field=field; window.dividendSort.dir='desc'; }
+  const info=$('divSortInfo');
+  if(info) info.textContent='Sortuj po: '+field+' ('+(window.dividendSort.dir==='asc'?'rosnąco':'malejąco')+')';
+  divRenderCatalog();
+}
+
+function divShowSection(section){
+  ['catalog','portfolio','engine','reports'].forEach(s=>{
+    const el=$('divSec'+s.charAt(0).toUpperCase()+s.slice(1));
+    const btn=$('divBtn'+s.charAt(0).toUpperCase()+s.slice(1));
+    if(el){ el.style.display = (s===section)?'block':'none'; }
+    if(btn){ btn.className = 'btn'+((s===section)?' active-div':''); }
+  });
+}
+
+function divFilteredCatalog(){
+  const m=$('divMarketFilter').value;
+  const st=$('divStatusFilter').value;
+  const q=$('divSearch').value.toLowerCase();
+  return window.dividendCatalog.filter(c=>{
+    if(m!=='all' && c.market!==m) return false;
+    if(st!=='all' && c.status!==st) return false;
+    if(q && ![c.name,c.ticker,c.sector].join(' ').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function divOpenAddStock(ticker){
+  const c = ticker ? window.dividendCatalog.find(x=>x.ticker===ticker) : null;
+  if(!c){
+    const t=prompt('Podaj ticker spółki (np. KGH.WA, KO):');
+    if(!t) return;
+    const found = window.dividendCatalog.find(x=>x.ticker===t.toUpperCase());
+    if(!found){ alert('Spółka nie znajduje się w katalogu.'); return; }
+    divAddToPortfolio(found);
+    return;
+  }
+  divAddToPortfolio(c);
+}
+
+function divAddToPortfolio(company){
+  const exists = window.dividendHoldings.find(h=>h.ticker===company.ticker);
+  if(exists){ alert('Spółka już jest w portfelu.'); return; }
+  const shares = parseFloat(prompt('Liczba akcji '+company.name+' ('+company.ticker+'):','1'))||0;
+  if(shares<=0) return;
+  const price = parseFloat(prompt('Cena zakupu za akcję ('+company.currency+'). Aktualna: '+divFmt(company.price)+'. Wpisz 0 jeśli nieznana:', company.price||0))||0;
+  window.dividendHoldings.push({
+    ticker:company.ticker, name:company.name, sector:company.sector, market:company.market,
+    currency:company.currency, shares:shares, buyPrice:price, currentPrice:company.price||0,
+    lastDividend:company.lastDividend||0, dividendYield:company.dividendYield||0,
+    addedAt:new Date().toISOString()
+  });
+  divRenderHoldings();
+  divMarkDirty();
+}
+
+function divRemoveHolding(idx){
+  if(confirm('Usunąć spółkę z portfela?')){ window.dividendHoldings.splice(idx,1); divRenderHoldings(); divMarkDirty(); }
+}
+
+function divClearPortfolio(){
+  if(confirm('Wyczyścić cały portfel dywidendowy?')){ window.dividendHoldings=[]; divRenderHoldings(); divMarkDirty(); }
+}
+
+function divRenderHoldings(){
+  const body=$('divHoldingsBody');
+  const empty=$('divHoldingsEmpty');
+  const count=$('divHoldingsCount');
+  body.innerHTML='';
+  const fx = window.dividendFxRate||4;
+  let totalValuePln=0, totalCostPln=0, totalDivYear=0;
+  const totalShares = window.dividendHoldings.reduce((s,x)=>s+x.shares,0);
+  window.dividendHoldings.forEach((h,i)=>{
+    const pricePln = (h.currency==='USD'?h.currentPrice*fx:h.currentPrice);
+    const costPln = (h.currency==='USD'?h.buyPrice*fx:h.buyPrice)*h.shares;
+    const valuePln = pricePln*h.shares;
+    const gain = valuePln-costPln;
+    const sharePct = totalShares>0 ? (h.shares/totalShares*100) : 0;
+    const divYear = (h.currentPrice*(h.dividendYield||0))*h.shares;
+    totalValuePln+=valuePln; totalCostPln+=costPln; totalDivYear+=divYear;
+    const tr=document.createElement('tr');
+    tr.innerHTML =
+      '<td><strong>'+h.name+'</strong></td>'+
+      '<td>'+h.ticker+'</td>'+
+      '<td>'+(h.shares||0).toFixed(2)+'</td>'+
+      '<td>'+divFmt(h.buyPrice)+(h.currency==='USD'?' USD':'')+'</td>'+
+      '<td>'+divFmt(valuePln)+'</td>'+
+      '<td style="color:'+(gain>=0?'#10b981':'#f87171')+';">'+(gain>=0?'+':'')+divFmt(gain)+'</td>'+
+      '<td>'+sharePct.toFixed(1)+'%</td>'+
+      '<td>'+divFmt(divYear)+'</td>'+
+      '<td>'+(h.buyPrice>0?((divYear/costPln)*100).toFixed(2):0)+'%</td>'+
+      '<td><button class="btn-small" onclick="divRemoveHolding('+i+')">Usuń</button></td>';
+    body.appendChild(tr);
+  });
+  if(count) count.textContent = window.dividendHoldings.length+' spółek';
+  if(empty) empty.style.display = window.dividendHoldings.length===0?'block':'none';
+}
+
+function divMarkDirty(){}
+
+function divResetToDefaults(){
+  $('divStartCapital').value='10000';
+  $('divMonthlyContrib').value='500';
+  $('divAnnualContrib').value='0';
+  $('divPortfolioCurrency').value='PLN';
+  $('divTaxRate').value='19';
+  $('divFeeRate').value='0';
+  $('divFxCost').value='0.5';
+  $('divReinvest').value='tak';
+  $('divMode').value='accumulation';
+  $('divRetireYear').value='2051';
+  $('divPriceGrowth').value='6';
+  $('divDivGrowth').value='3';
+  $('divInflation').value='3';
+  $('divUsWht').value='15';
+  $('divFtc').value='true';
+  $('divWrapper').value='standard';
+  divLoadScenario('bazowy');
+  divRenderHoldings();
+  divRenderCatalog();
+}
+
+function divLoadScenario(kind){
+  let pg,dg,inf,yield_;
+  if(kind=='ostrozny'){ pg=3; dg=3; inf=4; yield_=2; }
+  else if(kind=='optymistyczny'){ pg=9; dg=8; inf=2.5; yield_=3; }
+  else { pg=6; dg=6; inf=3; yield_=2.5; } // bazowy
+  $('divPriceGrowth').value=pg;
+  $('divDivGrowth').value=dg;
+  $('divInflation').value=inf;
+  // stopa dywidendy nie ma pola input w engine; trzymamy ją w portfelu per spółka
+  divMarkDirty();
+}
+
+function divSyncFromCard(){
+  $('divStartCapital').value=$('divStartCapital2').value;
+  $('divMonthlyContrib').value=$('divMonthlyContrib2').value;
+  $('divMode').value=$('divMode2').value;
+}
+
+window.divChartObjs = window.divChartObjs || {};
+
+function divRunSingleScenario(priceGrowth, divGrowth, inflation){
+  // Zapisz oryginalne wartości
+  const oPG=$('divPriceGrowth').value, oDG=$('divDivGrowth').value, oINF=$('divInflation').value;
+  $('divPriceGrowth').value=priceGrowth;
+  $('divDivGrowth').value=divGrowth;
+  $('divInflation').value=inflation;
+  const res = dividendPortfolioCalc();
+  // Przywróć
+  $('divPriceGrowth').value=oPG;
+  $('divDivGrowth').value=oDG;
+  $('divInflation').value=oINF;
+  return res;
+}
+
+function divDestroyChart(id){
+  if(window.divChartObjs[id]){ window.divChartObjs[id].destroy(); window.divChartObjs[id]=null; }
+}
+
+function divDrawChartValue(annual){
+  divDestroyChart('divChartValue');
+  const ctx=document.getElementById('divChartValue').getContext('2d');
+  const labels=annual.map(a=>a.year);
+  window.divChartObjs.divChartValue = new Chart(ctx,{
+    type:'line',
+    data:{labels:labels,datasets:[
+      {label:'Wartość nominalna (zł)',data:annual.map(a=>a.nom),borderColor:'#3b82f6',backgroundColor:'rgba(59,130,246,0.1)',fill:true,tension:0.3},
+      {label:'Wartość realna (po inflacji, zł)',data:annual.map(a=>a.real),borderColor:'#a855f7',backgroundColor:'rgba(168,85,247,0.08)',fill:true,tension:0.3}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Wartość portfela w kolejnych latach',color:'#f8fafc',font:{size:13}},legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},title:{display:true,text:'zł',color:'#94a3b8'}}}}
+  });
+}
+
+function divDrawChartDividends(annual){
+  divDestroyChart('divChartDividends');
+  const ctx=document.getElementById('divChartDividends').getContext('2d');
+  const labels=annual.map(a=>a.year);
+  window.divChartObjs.divChartDividends = new Chart(ctx,{
+    type:'bar',
+    data:{labels:labels,datasets:[
+      {label:'Dywidenda brutto (zł)',data:annual.map(a=>a.divGross),backgroundColor:'#f59e0b'},
+      {label:'Dywidenda netto (zł)',data:annual.map(a=>a.divNet),backgroundColor:'#10b981'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Roczne dywidendy brutto vs netto',color:'#f8fafc',font:{size:13}},legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},title:{display:true,text:'zł',color:'#94a3b8'}}}}
+  });
+}
+
+function divDrawChartScenarios(results){
+  divDestroyChart('divChartScenarios');
+  const ctx=document.getElementById('divChartScenarios').getContext('2d');
+  const labels=results.map(s=>s.label);
+  window.divChartObjs.divChartScenarios = new Chart(ctx,{
+    type:'bar',
+    data:{labels:labels,datasets:[
+      {label:'Kapitał nominalnie (zł)',data:results.map(s=>s.res.nom),backgroundColor:'#3b82f6'},
+      {label:'Kapitał realnie (zł)',data:results.map(s=>s.res.real),backgroundColor:'#a855f7'},
+      {label:'Dochód mies. z dywidend netto (zł)',data:results.map(s=>s.res.monthlyDivNet),backgroundColor:'#f59e0b'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Porównanie trzech scenariuszy (nie jest to gwarancja)',color:'#f8fafc',font:{size:13}},legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},title:{display:true,text:'zł',color:'#94a3b8'}}}}
+  });
+}
+
+function divDrawChartShares(annual){
+  divDestroyChart('divChartShares');
+  const ctx=document.getElementById('divChartShares').getContext('2d');
+  const labels=annual.map(a=>a.year);
+  window.divChartObjs.divChartShares = new Chart(ctx,{
+    type:'line',
+    data:{labels:labels,datasets:[{label:'Liczba posiadanych akcji (units)',data:annual.map(a=>a.shares),borderColor:'#ef4444',backgroundColor:'rgba(239,68,68,0.1)',fill:true,tension:0.3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Wzrost liczby posiadanych akcji (reinwestycja dywidend)',color:'#f8fafc',font:{size:13}},legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'},title:{display:true,text:'akcje',color:'#94a3b8'}}}}
+  });
+}
+
+function divDrawChartContrib(annual){
+  divDestroyChart('divChartContrib');
+  const ctx=document.getElementById('divChartContrib').getContext('2d');
+  const labels=annual.map(a=>a.year);
+  window.divChartObjs.divChartContrib = new Chart(ctx,{
+    type:'bar',
+    data:{labels:labels,datasets:[
+      {label:'Wpłaty własne (zł)',data:annual.map(a=>a.contrib),backgroundColor:'#94a3b8'},
+      {label:'Wartość portfela nominalnie (zł)',data:annual.map(a=>a.nom),backgroundColor:'#3b82f6'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Wpłaty własne kontra wartość portfela',color:'#f8fafc',font:{size:13}},legend:{labels:{color:'#cbd5e1'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},title:{display:true,text:'zł',color:'#94a3b8'}}}}
+  });
+}
+
+function divRunSimulation(){
+  if(!chk('dividends')){ alert('Zaznacz instrument „8. PORTFEL AKCJI DYWIDENDOWYCH” w głównym kalkulatorze.'); return; }
+  const scen = [
+    {key:'ostrozny', label:'Ostrożny', pg:3, dg:3, inf:4, color:'#94a3b8'},
+    {key:'bazowy', label:'Bazowy', pg:6, dg:6, inf:3, color:'#3b82f6'},
+    {key:'optymistyczny', label:'Optymistyczny', pg:9, dg:8, inf:2.5, color:'#10b981'}
+  ];
+  const results = scen.map(s=>({...s, res: divRunSingleScenario(s.pg, s.dg, s.inf)}));
+
+  // KPI — bazowy scenariusz
+  const base = results.find(s=>s.key==='bazowy')||results[0];
+  const divMonthly = base.res.monthlyDivNet||0;
+  const kpi=$('divResultsKpi');
+  kpi.innerHTML =
+    '<div class="kpi"><div class="lbl">Wartość portfela (nominalnie)</div><div class="val">'+divFmt(base.res.nom)+'</div></div>'+
+    '<div class="kpi"><div class="lbl">Wartość portfela (po inflacji)</div><div class="val">'+divFmt(base.res.real)+'</div></div>'+
+    '<div class="kpi"><div class="lbl">Suma wpłat własnych</div><div class="val">'+divFmt(base.res.contrib)+'</div></div>'+
+    '<div class="kpi"><div class="lbl">Podatki i opłaty (portfel)</div><div class="val">'+divFmt(base.res.taxes)+'</div></div>'+
+    '<div class="kpi"><div class="lbl">Dochód mies. z dywidend netto</div><div class="val">'+divFmt(divMonthly)+'</div></div>';
+
+  // Tabela roczna — bazowy scenariusz
+  const tbody=$('divAnnualTable'); tbody.innerHTML='';
+  base.res.annual.forEach(a=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML =
+      '<td><strong>'+a.year+'</strong></td>'+
+      '<td>'+divFmt(a.contrib)+'</td>'+
+      '<td>'+divFmt(a.nom)+'</td>'+
+      '<td>'+divFmt(a.real)+'</td>'+
+      '<td>'+divFmt(a.divGross)+'</td>'+
+      '<td>'+divFmt(a.divNet)+'</td>'+
+      '<td>'+a.shares+'</td>'+
+      '<td>'+divFmt(a.monthlyIncome)+'</td>';
+    tbody.appendChild(tr);
+  });
+
+  // Wykresy
+  divDrawChartValue(base.res.annual);
+  divDrawChartDividends(base.res.annual);
+  divDrawChartScenarios(results);
+  divDrawChartShares(base.res.annual);
+  divDrawChartContrib(base.res.annual);
+
+  divShowSection('reports');
+}
+
+function divRenderCatalog(){
+  const rows = divFilteredCatalog().sort((a,b)=>{
+    let av=a[window.dividendSort.field], bv=b[window.dividendSort.field];
+    if(typeof av==='string') av=av.toLowerCase();
+    if(typeof bv==='string') bv=bv.toLowerCase();
+    if(av<bv) return window.dividendSort.dir==='asc'?-1:1;
+    if(av>bv) return window.dividendSort.dir==='asc'?1:-1;
+    return 0;
+  });
+  const body=$('divCatalogBody');
+  const empty=$('divCatalogEmpty');
+  body.innerHTML='';
+  if(rows.length===0){ if(empty) empty.style.display='block'; return; }
+  if(empty) empty.style.display='none';
+  rows.forEach(c=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML =
+      '<td><strong>'+c.name+'</strong></td>'+
+      '<td>'+c.ticker+'</td>'+
+      '<td>'+c.sector+'</td>'+
+      '<td>'+c.market+'</td>'+
+      '<td>'+c.currency+'</td>'+
+      '<td>'+(c.dividendYield*100).toFixed(2)+'%</td>'+
+      '<td>'+c.consecutiveYears+'</td>'+
+      '<td>'+divFmt(c.price)+'</td>'+
+      '<td style="font-size:.65rem">'+c.source+'</td>'+
+      '<td>'+divStatusBadge(c.status)+'</td>'+
+      '<td><button class="btn-small" onclick="divOpenAddStock(\''+c.ticker+'\')">Dodaj</button></td>';
+    body.appendChild(tr);
+  });
+}
+
+/* ================== ZAPIS / ODCZYT WARIANTÓW (FIREBASE) ================== */
+async function saveVariant(){
+  const user = val('userName').trim();
+  const name = val('variantName').trim();
+  if(!user || !name){ alert('Podaj nazwę użytkownika i nazwę wariantu.'); return; }
+  if(!window.online){ alert('Brak połączenia z chmurą — spróbuj za chwilę.'); return; }
+  const state = collectState();
+  const result = recalc();
+  const entry = {
+    user, name, state,
+    summary: {
+      finalNom: result.finalNom,
+      finalReal: result.finalReal,
+      totalPension: result.totalPension,
+      monthlyPrivateReal: result.monthlyPrivateReal,
+      totalContrib: result.totalContrib,
+      totalTaxesAndFees: result.totalTaxesAndFees,
+      netProfit: result.netProfit,
+      totalIkzeTaxRefund: result.totalIkzeTaxRefund
+    },
+    savedAt: new Date().toISOString()
+  };
+  const ok = await window.cloudSaveVariant(entry);
+  if(ok) alert('Zapisano wariant "'+name+'" dla użytkownika "'+user+'".');
+}
+
+function refreshSavedList(){
+  const box = $('savedList');
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie lokalnie…</div>'; return; }
+  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak zapisanych wariantów.</div>'; return; }
+  box.innerHTML='';
+  window.variants.forEach(v=>{
+    const el=document.createElement('div');
+    el.className='saved-item';
+    el.innerHTML='<span class="who">'+v.user+'</span> • '+v.name+
+      ' <button class="btn secondary" style="padding:3px 8px;font-size:.75rem" onclick="loadVariant(\''+v.id+'\')">Wczytaj</button>'+
+      ' <span class="del" onclick="deleteVariant(\''+v.id+'\')">✕</span>';
+    box.appendChild(el);
+  });
+}
+
+function loadVariant(id){
+  const v = window.cloudLoadVariant(id);
+  if(!v) return;
+  applyState(v.state);
+  $('userName').value=v.user;
+  $('variantName').value=v.name;
+  switchTab('calc', document.querySelector('.tab-btn[data-tab="calc"]'));
+  recalc();
+  updateRetireCounter();
+}
+
+async function deleteVariant(id){
+  if(!confirm('Usunąć ten wariant lokalnie?')) return;
+  await window.cloudDeleteVariant(id);
+}
+
+/* ================== PORÓWNANIE ================== */
+function refreshCompareList(){
+  const box=$('compareList');
+  if(!window.dataLoaded){ box.innerHTML='<div class="empty">Ładowanie lokalnie…</div>'; return; }
+  if(!window.variants.length){ box.innerHTML='<div class="empty">Brak wariantów. Zapisz co najmniej dwa w zakładce „Warianty”.</div>'; return; }
+  box.innerHTML='';
+  window.variants.forEach(v=>{
+    const el=document.createElement('label');
+    el.className='saved-item';
+    el.style.cursor='pointer';
+    el.innerHTML='<input type="checkbox" value="'+v.id+'" checked> <span class="who">'+v.user+'</span> • '+v.name;
+    box.appendChild(el);
+  });
+}
+
+function getSelectedVariants(){
+  const boxes=[...document.querySelectorAll('#compareList input[type=checkbox]:checked')].map(x=>x.value);
+  return window.variants.filter(v=>boxes.includes(v.id));
+}
+
+function renderComparison(){
+  const selected=getSelectedVariants();
+  const cards=$('compareCards');
+  if(selected.length<2){
+    cards.innerHTML='<div class="empty">Zaznacz co najmniej dwa warianty.</div>';
+    if(compareChartObj){ compareChartObj.destroy(); compareChartObj=null; }
+    return;
+  }
+  cards.innerHTML='';
+  selected.forEach(v=>{
+    const s=v.summary;
+    const card=document.createElement('div');
+    card.className='compare-card';
+    card.innerHTML='<h4>'+v.user+' — '+v.name+'</h4>'+
+      '<div class="row"><span>Kapitał nominalnie</span><span>'+fmt(s.finalNom)+'</span></div>'+
+      '<div class="row"><span>Kapitał realnie</span><span>'+fmt(s.finalReal)+'</span></div>'+
+      '<div class="row"><span>Emerytura łącznie</span><span>'+fmt(s.totalPension)+'</span></div>'+
+      '<div class="row"><span>Z kapitału prywatnego</span><span>'+fmt(s.monthlyPrivateReal)+'</span></div>'+
+      '<div class="row"><span>Suma wpłat</span><span>'+fmt(s.totalContrib)+'</span></div>'+
+      '<div class="row"><span>Podatki i opłaty</span><span>'+fmt(s.totalTaxesAndFees)+'</span></div>'+
+      '<div class="row"><span>Zwrot PIT z IKZE</span><span>'+fmt(s.totalIkzeTaxRefund||0)+'</span></div>'+
+      '<div class="row"><span>Zysk netto</span><span>'+fmt(s.netProfit)+'</span></div>';
+    cards.appendChild(card);
+  });
+
+  const labels=selected.map(v=>v.user+' / '+v.name);
+  const dataNom=selected.map(v=>v.summary.finalNom);
+  const dataReal=selected.map(v=>v.summary.finalReal);
+  const dataPension=selected.map(v=>v.summary.totalPension);
+
+  const ctx=$('compareChart').getContext('2d');
+  if(compareChartObj) compareChartObj.destroy();
+  compareChartObj=new Chart(ctx,{
+    type:'bar',
+    data:{labels:labels,datasets:[
+      {label:'Kapitał nominalnie (zł)',data:dataNom,backgroundColor:'#3b82f6',yAxisID:'y'},
+      {label:'Kapitał realnie (zł)',data:dataReal,backgroundColor:'#10b981',yAxisID:'y'},
+      {label:'Emerytura łącznie (zł/mies.)',data:dataPension,type:'line',borderColor:'#f59e0b',
+        backgroundColor:'#f59e0b',borderWidth:2,pointRadius:5,yAxisID:'y1',fill:false}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{title:{display:true,text:'Porównanie wariantów: kapitał i emerytura',color:'#f8fafc',font:{size:14}},
+        legend:{labels:{color:'#cbd5e1'}}},
+      scales:{
+        x:{ticks:{color:'#94a3b8'},grid:{color:'rgba(255,255,255,0.04)'}},
+        y:{position:'left',ticks:{color:'#94a3b8',callback:v=>v.toLocaleString('pl-PL')+' zł'},grid:{color:'rgba(255,255,255,0.07)'}},
+        y1:{position:'right',ticks:{color:'#f59e0b',callback:v=>v.toLocaleString('pl-PL')+' zł'},grid:{drawOnChartArea:false}}
+      }}
+  });
+}
+
+/* ================== LICZNIK DO EMERYTURY ================== */
+function calcRetireDate(){
+  const birthStr = val('birthDate');
+  const retireAge = parseInt(val('retireAge')) || 65;
+  const retireMonth = parseInt(val('retireMonth')) || 8;
+
+  let target;
+  if(birthStr){
+    const birth = new Date(birthStr);
+    const retireYear = birth.getFullYear() + retireAge;
+    // Data emerytury = 1. dzień wybranego miesiąca w roku emerytalnym
+    target = new Date(retireYear, retireMonth - 1, 1, 0, 0, 0);
+  } else {
+    // fallback jak wcześniej
+    const currentYear = parseInt(val('currentYear')) || 2026;
+    const currentAge  = parseInt(val('currentAge'))  || 47;
+    const birthYear = currentYear - currentAge;
+    const retireYear = birthYear + retireAge;
+    target = new Date(retireYear, retireMonth - 1, 1, 0, 0, 0);
+  }
+  return target;
+}
+
+function updateRetireCounter(){
+  const target = calcRetireDate();
+  const now = new Date();
+
+  const dateStr = target.toLocaleDateString('pl-PL', {
+    year:'numeric', month:'long', day:'numeric'
+  });
+  const dateEl = document.getElementById('rcDate');
+  if(dateEl) dateEl.textContent = '📅 Planowana data: ' + dateStr;
+
+  const diff = target - now;
+
+  if(diff <= 0){
+    document.getElementById('rcYears').textContent   = '0';
+    document.getElementById('rcMonths').textContent  = '0';
+    document.getElementById('rcDays').textContent    = '0';
+    document.getElementById('rcHours').textContent   = '0';
+    document.getElementById('rcMinutes').textContent = '0';
+    document.getElementById('rcSeconds').textContent = '0';
+    const lbl = document.querySelector('#retireCounter .label');
+    if(lbl) lbl.textContent = '🎉 Jesteś na emeryturze!';
+    return;
+  }
+
+  const totalSec = Math.floor(diff / 1000);
+  const sec = totalSec % 60;
+  const totalMin = Math.floor(totalSec / 60);
+  const min = totalMin % 60;
+  const totalHour = Math.floor(totalMin / 60);
+  const hour = totalHour % 24;
+  const totalDays = Math.floor(totalHour / 24);
+
+  // Kalendarzowe lata / miesiące / dni
+  let years = target.getFullYear() - now.getFullYear();
+  let months = target.getMonth() - now.getMonth();
+  let days = target.getDate() - now.getDate();
+  if(days < 0){
+    months--;
+    const prevMonth = new Date(target.getFullYear(), target.getMonth(), 0);
+    days += prevMonth.getDate();
+  }
+  if(months < 0){ years--; months += 12; }
+  if(years < 0) years = 0;
+
+  document.getElementById('rcYears').textContent   = years;
+  document.getElementById('rcMonths').textContent  = months;
+  document.getElementById('rcDays').textContent    = totalDays;
+  document.getElementById('rcHours').textContent   = hour;
+  document.getElementById('rcMinutes').textContent = min;
+  document.getElementById('rcSeconds').textContent = sec;
+}
+
+/* Odświeżaj co sekundę */
+setInterval(updateRetireCounter, 1000);
+
+/* ================== START ================== */
+(function init(){
+  updateBondInfo();
+  ALL_CHECKS.forEach(id=>toggleCard(id));
+  onBirthOrGenderChange();   // ustawia wiek + wiek emerytalny
+  recalc();
+  divRenderCatalog();
+  divRenderHoldings();
+  updateRetireCounter();
+})();
+
+function calcIkzeRefund(){
+  const amount = parseFloat(document.getElementById('ikzeRefundInput').value) || 0;
+  const pit = parseFloat(document.getElementById('ikzeRefundPit').value) || 12;
+  const limit = 12039.60;
+  const effectiveAmount = Math.min(amount, limit);
+  const refund = effectiveAmount * (pit / 100);
+  document.getElementById('ikzeRefundResult').value = refund.toFixed(0) + ' zł';
+}
+document.addEventListener('DOMContentLoaded', calcIkzeRefund);
+</script>
+</body>
+</html>
