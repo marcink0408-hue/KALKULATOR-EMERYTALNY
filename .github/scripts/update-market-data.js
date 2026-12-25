@@ -178,6 +178,8 @@ async function fetchTickerData(tickerInfo) {
   }
 
   return result;
+}
+
 async function main() {
   const runStartedAt = new Date().toISOString();
   console.log(`🔄 Rozpoczynanie aktualizacji danych rynkowych z Yahoo Finance o ${runStartedAt}...`);
@@ -267,4 +269,3 @@ main().catch(err => {
   console.error('❌ Krytyczny błąd skryptu:', err);
   process.exit(1);
 });
-}

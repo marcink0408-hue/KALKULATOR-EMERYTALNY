@@ -174,32 +174,32 @@ async function divSyncMarketData() {
   const result = await fetchMarketDataFromFirebase();
 
   if (result && result._error === 401) {
-    divSetSyncStatus('Bï¿½ï¿½D 401 ï¿½ BRAK PUBLICZNEGO DOSTï¿½PU', result._message);
+    divSetSyncStatus('BÅÄ„D 401 â€“ BRAK PUBLICZNEGO DOSTÄ˜PU', result._message);
     recalc();
-    divRealInstrumentCount.textContent = '—';
-    divRealErrorCount.textContent = '—';
-    divRealConnectionStatus.textContent = 'Brak dostêpu (401)';
+    document.getElementById('divRealInstrumentCount').textContent = 'â€”';
+    document.getElementById('divRealErrorCount').textContent = 'â€”';
+    document.getElementById('divRealConnectionStatus').textContent = 'Brak dostÄ™pu (401)';
     divRenderCatalog();
     divRenderHoldings();
     return;
   }
   if (result && result._error) {
-    divSetSyncStatus('Bï¿½ï¿½D POBIERANIA', result._message);
+    divSetSyncStatus('BÅÄ„D POBIERANIA', result._message);
     recalc();
-    divRealInstrumentCount.textContent = '—';
-    divRealErrorCount.textContent = '—';
-    divRealConnectionStatus.textContent = 'B³¹d po³¹czenia';
+    document.getElementById('divRealInstrumentCount').textContent = 'â€”';
+    document.getElementById('divRealErrorCount').textContent = 'â€”';
+    document.getElementById('divRealConnectionStatus').textContent = 'BÅ‚Ä…d poÅ‚Ä…czenia';
     divRenderCatalog();
     divRenderHoldings();
     return;
   }
   const data = result;
   if (!data) {
-    divSetSyncStatus('Bï¿½ï¿½D POBIERANIA', 'Brak poï¿½ï¿½czenia z Firebase lub wï¿½zeï¿½ niedostï¿½pny.');
+    divSetSyncStatus('BÅÄ„D POBIERANIA', 'Brak poÅ‚Ä…czenia z Firebase lub wÄ™zeÅ‚ niedostÄ™pny.');
     recalc();
-    divRealInstrumentCount.textContent = '—';
-    divRealErrorCount.textContent = '—';
-    divRealConnectionStatus.textContent = 'Brak po³¹czenia';
+    document.getElementById('divRealInstrumentCount').textContent = 'â€”';
+    document.getElementById('divRealErrorCount').textContent = 'â€”';
+    document.getElementById('divRealConnectionStatus').textContent = 'Brak poÅ‚Ä…czenia';
     divRenderCatalog();
     divRenderHoldings();
     return;
@@ -207,7 +207,7 @@ async function divSyncMarketData() {
 
   applyMarketDataToCatalog();
 
-  const tickerCount = Object.keys(data).length;
+  const tickerCount = window.dividendCatalog ? window.dividendCatalog.length : 0;
   let priceCount = 0;
   let errorCount = 0;
   let lastUpdate = '';
@@ -224,17 +224,16 @@ async function divSyncMarketData() {
     }
   });
 
-  const elCount = divRealInstrumentCount;
-  const elErrors = divRealErrorCount;
-  const elConn = divRealConnectionStatus;
+  const elCount = document.getElementById('divRealInstrumentCount');
+  const elErrors = document.getElementById('divRealErrorCount');
+  const elConn = document.getElementById('divRealConnectionStatus');
+  const elSrc = document.getElementById('divRealSource');
+  const elUpd = document.getElementById('divRealUpdated');
   if (elCount) elCount.textContent = priceCount + ' z ' + tickerCount;
   if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
-  if (elConn) elConn.textContent = 'Po³¹czono z Firebase';
-
-  if (source) {
-    const elSrc = divRealSource;
-    if (elSrc) elSrc.textContent = source;
-  }
+  if (elConn) elConn.textContent = 'Polaczono z Firebase';
+  if (elSrc && source) elSrc.textContent = source;
+  if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
 
   recalc();
   divRenderCatalog();
