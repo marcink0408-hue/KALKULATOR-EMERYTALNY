@@ -1,0 +1,31 @@
+name: Update Dividend Market Data
+
+on:
+  schedule:
+    # Po sesji GPW (17:00 UTC) i po sesji USA (22:00 UTC), codziennie
+    - cron: '0 17 * * *'
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-market-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Fetch market data from Yahoo Finance and update Firebase
+        env:
+          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+        run: node .github/scripts/update-market-data.js

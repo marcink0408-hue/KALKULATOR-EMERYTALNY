@@ -6,6 +6,8 @@
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <title>Modułowy Kalkulator Emerytalny i Podatkowy</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
 <script type="module">
 /* ===== LOKALNE WARIANTY (localStorage, bez Firebase) ===== */
 window.variants = [];
@@ -76,6 +78,104 @@ window.cloudDeleteVariant = async function(id) {
 window.cloudLoadVariant = function(id) {
   return window.variants.find(v => v.id === id) || null;
 };
+
+/* ================== FIREBASE: DANE RYNKOWE PORTFELA DYWIDENDOWEGO ================== */
+window.fbDb = null;
+window.marketData = {};
+window.marketSyncStatus = 'BRAK DANYCH';
+
+function initFirebase() {
+  try {
+    if (typeof firebase !== 'undefined') {
+      const fbConfig = {
+        databaseURL: 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app'
+      };
+      firebase.initializeApp(fbConfig);
+      window.fbDb = firebase.database();
+    }
+  } catch (e) {
+    console.warn('Firebase init skipped:', e.message);
+  }
+}
+
+async function fetchMarketDataFromFirebase() {
+  if (!window.fbDb) return null;
+  try {
+    const snap = await window.fbDb.ref('kalkulator_emerytalny_dane_rynkowe').once('value');
+    const data = snap.val() || {};
+    window.marketData = data;
+    return data;
+  } catch (e) {
+    console.warn('Błąd pobierania danych rynkowych z Firebase:', e.message);
+    return null;
+  }
+}
+
+function applyMarketDataToCatalog() {
+  if (!window.marketData || Object.keys(window.marketData).length === 0) return;
+  let updated = 0;
+  window.dividendCatalog.forEach(c => {
+    const md = window.marketData[c.ticker];
+    if (!md) return;
+    if (md.price != null) { c.price = md.price; updated++; }
+    if (md.currency) c.currency = md.currency;
+    if (md.dividendYield != null) c.dividendYield = md.dividendYield;
+    if (md.lastDividend != null) c.lastDividend = md.lastDividend;
+    if (md.dividendHistory) c.dividendHistory = md.dividendHistory;
+    if (md.annualDividendSum != null) c.annualDividendSum = md.annualDividendSum;
+    if (md.dividendGrowth != null) c.dividendGrowth = md.dividendGrowth;
+    if (md.lastUpdated) c.updatedAt = md.lastUpdated;
+    if (md.source) c.source = md.source;
+    if (md.status) c.status = md.status;
+  });
+  if (updated > 0) divRenderCatalog();
+  divRenderHoldings();
+}
+
+function divSetSyncStatus(status, detail) {
+  window.marketSyncStatus = status;
+  const el = document.getElementById('divSyncStatus');
+  if (el) {
+    const colors = {
+      'POŁĄCZONO Z FIREBASE': '#34d399',
+      'AKTUALNE DANE': '#10b981',
+      'DANE NIEAKTUALNE': '#f59e0b',
+      'BŁĄD POBIERANIA': '#ef4444',
+      'BRAK DANYCH DLA SPÓŁKI': '#94a3b8',
+      'BRAK DANYCH': '#94a3b8'
+    };
+    el.innerHTML = '<span style="color:' + (colors[status] || '#94a3b8') + '">📡 ' + status + '</span>' + (detail ? ' <small style="opacity:0.7;">' + detail + '</small>' : '');
+  }
+}
+
+async function divSyncMarketData() {
+  divSetSyncStatus('POŁĄCZONO Z FIREBASE', 'Ładowanie danych rynkowych…');
+  const data = await fetchMarketDataFromFirebase();
+  if (!data) {
+    divSetSyncStatus('BŁĄD POBIERANIA', 'Użyto danych lokalnych.');
+    return;
+  }
+  applyMarketDataToCatalog();
+
+  const now = new Date();
+  let missingCount = 0;
+  window.dividendCatalog.forEach(c => {
+    const md = data[c.ticker];
+    if (!md || md.price == null) missingCount++;
+  });
+
+  if (missingCount > 0) {
+    divSetSyncStatus('BRAK DANYCH DLA SPÓŁKI', missingCount + ' spółek bez notowań.');
+  } else if (Object.keys(data).length > 0) {
+    divSetSyncStatus('AKTUALNE DANE', 'Wszystkie spółki zaktualizowane.');
+  } else {
+    divSetSyncStatus('BRAK DANYCH', 'Brak danych w Firebase.');
+  }
+
+  recalc();
+  divRenderCatalog();
+  divRenderHoldings();
+}
 </script>
 <style>
 :root{
@@ -965,6 +1065,11 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
       <div id="divSecEngine" class="div-box" style="display:none">
         <div class="div-title">Parametry symulacji i scenariusze</div>
         <p class="div-sub">Wybierz scenariusz lub edytuj wartości ręcznie. Dwa tryby: <b>Akumulacja</b> (dywidendy reinwestowane) lub <b>Emerytura</b> (dywidendy wypłacane jako dochód).</p>
+        <div style="display:flex;gap:8px;align-items:center;margin:6px 0 10px 0;padding:8px 10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);border-radius:8px;flex-wrap:wrap">
+          <span style="font-size:.72rem;color:var(--muted);font-weight:600">Synchronizacja rynkowa:</span>
+          <span id="divSyncStatus" style="font-size:.72rem;color:#94a3b8">📡 Inicjalizacja…</span>
+          <button class="btn-small" onclick="divSyncMarketData()" style="margin-left:auto">Odśwież dane</button>
+        </div>
         <div class="div-scenario" id="divScenarioChips"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">
           <label style="font-size:.72rem;color:var(--muted)">Tryb:</label>
@@ -2215,9 +2320,12 @@ setInterval(updateRetireCounter, 1000);
   updateBondInfo();
   ALL_CHECKS.forEach(id=>toggleCard(id));
   onBirthOrGenderChange();   // ustawia wiek + wiek emerytalny
+  initFirebase();
   recalc();
-  divRenderCatalog();
-  divRenderHoldings();
+  divSyncMarketData().then(function(){
+    divRenderCatalog();
+    divRenderHoldings();
+  });
   updateRetireCounter();
 })();
 
