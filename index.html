@@ -114,16 +114,21 @@ async function fetchMarketDataFromFirebase() {
       headers: { 'Accept': 'application/json' }
     });
     clearTimeout(timeout);
+    if (res.status === 401) {
+      console.warn('Firebase HTTP 401 Unauthorized – brak publicznego dostępu do węzła kalkulator_emerytalny_dane_rynkowe');
+      window.marketData = {};
+      return { _error: 401, _message: 'Brak publicznego dostępu do węzła kalkulator_emerytalny_dane_rynkowe w Firebase (401 Unauthorized). Dodaj regułę odczytu dla tego węzła w Firebase Console.' };
+    }
     if (!res.ok) {
       console.warn('Firebase HTTP błąd:', res.status, res.statusText);
-      return null;
+      return { _error: res.status, _message: 'Błąd HTTP ' + res.status + ' (' + res.statusText + ') przy pobieraniu danych z Firebase.' };
     }
     const data = await res.json();
     window.marketData = data || {};
     return window.marketData;
   } catch (e) {
     console.warn('Błąd pobierania danych rynkowych z Firebase REST:', e.message);
-    return null;
+    return { _error: 'network', _message: 'Brak połączenia z Firebase lub węzeł niedostępny: ' + e.message };
   }
 }
 
@@ -165,13 +170,26 @@ function divSetSyncStatus(status, detail) {
 }
 
 async function divSyncMarketData() {
-  divSetSyncStatus('POŁĄCZONO Z FIREBASE', 'Ładowanie danych rynkowych…');
-  const data = await fetchMarketDataFromFirebase();
+  divSetSyncStatus('PO��CZONO Z FIREBASE', '�adowanie danych rynkowych�');
+  const result = await fetchMarketDataFromFirebase();
 
-  let errorDetail = '';
+  if (result && result._error === 401) {
+    divSetSyncStatus('B��D 401 � BRAK PUBLICZNEGO DOST�PU', result._message);
+    recalc();
+    divRenderCatalog();
+    divRenderHoldings();
+    return;
+  }
+  if (result && result._error) {
+    divSetSyncStatus('B��D POBIERANIA', result._message);
+    recalc();
+    divRenderCatalog();
+    divRenderHoldings();
+    return;
+  }
+  const data = result;
   if (!data) {
-    errorDetail = 'Brak połączenia z Firebase lub węzeł niedostępny.';
-    divSetSyncStatus('BŁĄD POBIERANIA', errorDetail);
+    divSetSyncStatus('B��D POBIERANIA', 'Brak po��czenia z Firebase lub w�ze� niedost�pny.');
     recalc();
     divRenderCatalog();
     divRenderHoldings();
@@ -179,29 +197,6 @@ async function divSyncMarketData() {
   }
 
   applyMarketDataToCatalog();
-
-  // Aktualizuj pola "Dane rzeczywiste" z pierwszego dostępnego tickera z danymi
-  const firstWithPrice = window.dividendCatalog.find(c => {
-    const md = data[c.ticker];
-    return md && md.price != null;
-  });
-  if (firstWithPrice) {
-    const md = data[firstWithPrice.ticker];
-    const elPrice = $('divRealPrice');
-    const elCur = $('divRealCurrency');
-    const elYield = $('divRealYield');
-    const elDiv = $('divRealLastDiv');
-    const elSrc = $('divRealSource');
-    const elUpd = $('divRealUpdated');
-    const elInfo = $('divRealDataInfo');
-    if (elPrice) elPrice.textContent = (md.price > 0 ? divFmt(md.price) : 'brak danych') + ' ' + (md.currency || '');
-    if (elCur) elCur.textContent = md.currency || '—';
-    if (elYield) elYield.textContent = (md.dividendYield > 0 ? (md.dividendYield * 100).toFixed(2) + '%' : 'brak danych');
-    if (elDiv) elDiv.textContent = (md.lastDividend > 0 ? divFmt(md.lastDividend) : 'brak danych') + ' ' + (md.currency || '');
-    if (elSrc) elSrc.textContent = md.source || '—';
-    if (elUpd) elUpd.textContent = md.lastUpdated ? new Date(md.lastUpdated).toLocaleString('pl-PL') : '—';
-    if (elInfo) elInfo.textContent = 'Źródło: Yahoo Finance / Firebase • aktualizacja: ' + (md.lastUpdated ? new Date(md.lastUpdated).toLocaleDateString('pl-PL') : '—');
-  }
 
   const tickerCount = Object.keys(data).length;
   let missingCount = 0;
@@ -211,11 +206,11 @@ async function divSyncMarketData() {
   });
 
   if (tickerCount === 0) {
-    divSetSyncStatus('BRAK DANYCH', 'Węzeł danych rynkowych jest pusty.');
+    divSetSyncStatus('PUSTY W�ZE�', 'W�ze� kalkulator_emerytalny_dane_rynkowe jest pusty.');
   } else if (missingCount > 0) {
-    divSetSyncStatus('BRAK DANYCH DLA SPÓŁKI', missingCount + ' spółek bez notowań w danych.');
+    divSetSyncStatus('BRAK DANYCH DLA SPӣKI', missingCount + ' sp�ek bez notowa� w danych.');
   } else {
-    divSetSyncStatus('AKTUALNE DANE', 'Wszystkie spółki zaktualizowane z Firebase.');
+    divSetSyncStatus('AKTUALNE DANE', 'Wszystkie sp�ki zaktualizowane z Firebase.');
   }
 
   recalc();
@@ -300,6 +295,7 @@ function divRenderModalCatalog(){
       '<td>'+priceTxt+'</td>'+
       '<td>'+c.currency+'</td>'+
       '<td>'+yieldTxt+'</td>'+
+      '<td>'+(c.consecutiveYears||0)+'</td>'+
       '<td>'+divStatusBadge(c.status)+'</td>';
     tr.onclick = function(){
       if(already) return;
@@ -715,22 +711,30 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
 .div-risk b{color:#f87171;}
 .chart-container.div{height:260px;width:100%;}
 
-/* ===== MODAL WYBORU SPÓŁEK ===== */
-.div-modal{position:fixed;inset:0;z-index:1000;display:none;align-items:flex-start;justify-content:center;padding-top:60px;}
-.div-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.6);z-index:1000;backdrop-filter:blur(2px);}
-.div-modal-content{position:relative;z-index:1001;background:var(--card);border:1px solid var(--border);border-radius:12px;width:92%;max-width:900px;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.5);}
-.div-modal-header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);}
-.div-modal-body{padding:12px 16px;overflow-y:auto;flex:1;}
-.div-modal-footer{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--border);background:rgba(0,0,0,0.15);}
-.div-modal-content .div-table th{position:sticky;top:0;z-index:3;}
-.div-modal-content .div-table td input[type=checkbox]{width:18px;height:18px;cursor:pointer;}
-.div-modal-content .div-table tr.selected{background:rgba(59,130,246,0.15);}
-.div-modal-content .div-table tr:hover{cursor:pointer;}
+/* ===== MODAL WYBORU SPÓŁEK – PEŁNOEKRANOWY ===== */
+.div-modal{position:fixed;inset:0;z-index:2000;display:none;}
+.div-modal-overlay-fullscreen{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2001;backdrop-filter:blur(4px);}
+.div-modal-content-fullscreen{position:fixed;inset:0;z-index:2002;background:var(--bg);display:flex;flex-direction:column;border:1px solid var(--border);box-shadow:0 0 40px rgba(0,0,0,0.6);}
+.div-modal-header-fullscreen{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border);background:rgba(21,31,50,0.95);flex-shrink:0;}
+.div-modal-header-fullscreen h3{margin:0;font-size:1.1rem;color:var(--text);}
+.div-modal-filters{padding:14px 20px;border-bottom:1px solid var(--border);background:rgba(21,31,50,0.85);flex-shrink:0;overflow:visible;}
+.div-modal-filters .div-grid{margin-bottom:8px;}
+.div-modal-list{flex:1;overflow:auto;padding:0 20px;}
+.div-modal-list .table-box{border:none;background:transparent;}
+.div-modal-footer-fullscreen{position:sticky;bottom:0;z-index:2003;padding:16px 20px;border-top:1px solid var(--border);background:linear-gradient(to top,rgba(11,17,32,0),var(--bg));display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;}
+.div-modal-footer-fullscreen .div-table th{position:sticky;top:0;z-index:3;}
+.div-modal-footer-fullscreen .div-table td input[type=checkbox]{width:18px;height:18px;cursor:pointer;}
+.div-modal-footer-fullscreen .div-table tr.selected{background:rgba(59,130,246,0.15);}
+.div-modal-footer-fullscreen .div-table tr:hover{cursor:pointer;}
+.div-modal-fullscreen .div-modal-list .div-table{font-size:.7rem;}
+.div-modal-fullscreen .div-modal-list .div-table th,.div-modal-fullscreen .div-modal-list .div-table td{padding:8px 6px;}
 @media(max-width:640px){
-  .div-modal-content{width:95%;max-height:90vh;}
-  .div-modal-body{font-size:.7rem;}
-  .div-modal-content .div-table{font-size:.68rem;}
-  .div-modal-content .div-table th,.div-modal-content .div-table td{padding:4px 6px;}
+  .div-modal-header-fullscreen{padding:12px 16px;}
+  .div-modal-filters{padding:10px 16px;}
+  .div-modal-list{padding:0 16px;}
+  .div-modal-footer-fullscreen{padding:12px 16px;}
+  .div-modal-fullscreen .div-modal-list .div-table{font-size:.68rem;}
+  .div-modal-fullscreen .div-modal-list .div-table th,.div-modal-fullscreen .div-modal-list .div-table td{padding:6px 4px;}
 }
 </style>
 </head>
@@ -1195,16 +1199,20 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
   <div class="tab-panel" id="tab-dividends">
     <div class="section-box">
 
-      <!-- MODAL WYBORU SPÓŁEK -->
-      <div id="divStockModal" class="div-modal" style="display:none;">
-        <div class="div-modal-overlay" onclick="divCloseStockModal()"></div>
-        <div class="div-modal-content">
-          <div class="div-modal-header">
-            <h3 style="margin:0;font-size:1rem">Dodaj spółki do portfela</h3>
-            <button class="btn-small" onclick="divCloseStockModal()">✕</button>
+      <!-- MODAL WYBORU SPÓŁEK – PEŁNOEKRANOWY -->
+      <div id="divStockModal" class="div-modal div-modal-fullscreen" style="display:none;">
+        <div class="div-modal-overlay-fullscreen" onclick="divCloseStockModal()"></div>
+        <div class="div-modal-content-fullscreen">
+          <div class="div-modal-header-fullscreen">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <h3 style="margin:0;font-size:1.1rem">Dodaj spółki do portfela</h3>
+              <span id="divModalSelectedCountHeader" style="font-size:.75rem;color:var(--muted)">Zaznaczone: 0</span>
+            </div>
+            <button class="btn-small" onclick="divCloseStockModal()">✕ Zamknij</button>
           </div>
-          <div class="div-modal-body" style="max-height:500px;overflow:auto;">
-            <div class="div-grid" style="margin-bottom:10px">
+
+          <div class="div-modal-filters">
+            <div class="div-grid" style="margin-bottom:8px">
               <div class="div-field" style="grid-column:1/-1">
                 <label>Wyszukaj (nazwa / ticker / sektor)</label>
                 <input type="text" id="divModalSearch" placeholder="np. PGE, Coca-Cola, energetyka" oninput="divRenderModalCatalog()">
@@ -1216,7 +1224,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
                 </select>
               </div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">
               <span style="font-size:.72rem;color:var(--muted)">Sortuj:</span>
               <button class="btn-small" onclick="divSetModalSort('name')">Nazwa</button>
               <button class="btn-small" onclick="divSetModalSort('ticker')">Ticker</button>
@@ -1228,21 +1236,29 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
               <button class="btn-small secondary" onclick="divModalSelectAll()">Zaznacz wszystkie widoczne</button>
               <button class="btn-small secondary" onclick="divModalSelectNone()">Wyczyść zaznaczenie</button>
             </div>
-            <div class="table-box" style="max-height:320px">
-              <table class="div-table">
-                <thead><tr><th style="width:30px"></th><th>Spółka</th><th>Ticker</th><th>Rynek</th><th>Sektor</th><th>Cena</th><th>Waluta</th><th>Stopa dyw.</th><th>Status</th></tr></thead>
+          </div>
+
+          <div class="div-modal-list">
+            <div class="table-box" style="max-height:none">
+              <table class="div-table" id="divModalCatalogTable">
+                <thead><tr><th style="width:40px"></th><th>Spółka</th><th>Ticker</th><th>Rynek</th><th>Sektor</th><th>Cena</th><th>Waluta</th><th>Stopa dyw.</th><th>Lata wypłat</th><th>Status danych</th></tr></thead>
                 <tbody id="divModalCatalogBody"></tbody>
               </table>
             </div>
-            <div id="divModalCatalogEmpty" class="empty" style="display:none">Brak spółek spełniających filtry.</div>
-            <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center">
-              <span id="divModalSelectedCount" style="font-size:.72rem;color:var(--muted)">Zaznaczone: 0</span>
-              <span id="divModalDupInfo" style="font-size:.7rem;color:#f59e0b"></span>
-            </div>
+            <div id="divModalCatalogEmpty" class="empty" style="padding:20px;text-align:center;display:none">Brak spółek spełniających filtry.</div>
           </div>
-          <div class="div-modal-footer">
-            <button class="btn-small secondary" onclick="divCloseStockModal()">Anuluj</button>
-            <button class="btn" onclick="divAddSelectedToPortfolio()">Dodaj zaznaczone do portfela</button>
+
+          <div class="div-modal-footer-fullscreen">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+              <div style="font-size:.75rem;color:var(--muted)">
+                <span id="divModalSelectedCountFooter">Zaznaczone: 0</span>
+                <span id="divModalDupInfo" style="font-size:.7rem;color:#f59e0b;margin-left:8px"></span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button class="btn-small secondary" onclick="divCloseStockModal()">Anuluj</button>
+                <button class="btn" onclick="divAddSelectedToPortfolio()">Dodaj zaznaczone do portfela</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -2673,3 +2689,4 @@ document.addEventListener('DOMContentLoaded', calcIkzeRefund);
 </script>
 </body>
 </html>
+
