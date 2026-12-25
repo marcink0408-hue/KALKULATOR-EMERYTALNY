@@ -132,11 +132,24 @@ async function fetchMarketDataFromFirebase() {
   }
 }
 
+// Znajdź rekord rynkowy po oryginalnym tickerze (obsługuje klucze Firebase z podkreślnikami zamiast kropek)
+function findMarketDataByTicker(data, ticker) {
+  if (!data) return null;
+  // Najpierw spróbuj bezpośrednio (stare zapisy mogą mieć ticker jako klucz)
+  if (data[ticker]) return data[ticker];
+  // Następnie przeszukaj wszystkie rekordy po polu ticker (nowe zapisy mają klucze z podkreślnikami)
+  for (const key of Object.keys(data)) {
+    const rec = data[key];
+    if (rec && rec.ticker === ticker) return rec;
+  }
+  return null;
+}
+
 function applyMarketDataToCatalog() {
   if (!window.marketData || Object.keys(window.marketData).length === 0) return;
   let updated = 0;
   window.dividendCatalog.forEach(c => {
-    const md = window.marketData[c.ticker];
+    const md = findMarketDataByTicker(window.marketData, c.ticker);
     if (!md) return;
     if (md.price != null) { c.price = md.price; updated++; }
     if (md.currency) c.currency = md.currency;
@@ -213,7 +226,7 @@ async function divSyncMarketData() {
   let lastUpdate = '';
   let source = '';
   window.dividendCatalog.forEach(c => {
-    const md = data[c.ticker];
+    const md = findMarketDataByTicker(data, c.ticker);
     if (md) {
       if (md.price != null) priceCount++;
       if (md.fetchError || md.price == null) errorCount++;

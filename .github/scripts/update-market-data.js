@@ -7,6 +7,11 @@
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL || 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
 const FIREBASE_PATH = '/kalkulator_emerytalny_dane_rynkowe.json';
 
+// Konwersja tickera na bezpieczny klucz Firebase (kropki → podkreślniki, bo Firebase nie pozwala na . $ # [ ] / w kluczach)
+function firebaseKey(ticker) {
+  return ticker.replace(/\./g, '_');
+}
+
 const TICKER_INFO = [
   { ticker: 'NEU.WA', name: 'Neuca', market: 'GPW' },
   { ticker: 'ACP.WA', name: 'Asseco Poland', market: 'GPW' },
@@ -194,7 +199,7 @@ async function main() {
   for (const tickerInfo of TICKER_INFO) {
     try {
       const data = await fetchTickerData(tickerInfo);
-      marketData[tickerInfo.ticker] = data;
+      marketData[firebaseKey(tickerInfo.ticker)] = data;
       if (data.price != null) {
         priceCount++;
         successes.push(`${tickerInfo.ticker}=${data.price}${data.currency || ''}`);
@@ -208,7 +213,7 @@ async function main() {
       errorCount++;
       errors.push(`${tickerInfo.ticker}: ${err.message}`);
       console.error(`✗ ${tickerInfo.ticker}: ${err.message}`);
-      marketData[tickerInfo.ticker] = {
+      marketData[firebaseKey(tickerInfo.ticker)] = {
         ticker: tickerInfo.ticker,
         name: tickerInfo.name,
         market: tickerInfo.market,
@@ -257,6 +262,37 @@ async function main() {
   }
 
   console.log('✅ Dane rynkowe zapisane w Firebase (węzeł kalkulator_emerytalny_dane_rynkowe).');
+
+  // Weryfikacja odczytu: pobierz zapisane dane i potwierdź zawartość 18 instrumentów
+  const verifyRes = await fetch(putUrl, {
+    headers: { 'Accept': 'application/json' }
+  });
+  if (!verifyRes.ok) {
+    const errText = await verifyRes.text();
+    console.error('❌ Błąd weryfikacji odczytu z Firebase:', verifyRes.status, errText);
+    process.exit(1);
+  }
+  const verifyData = await verifyRes.json();
+  const savedKeys = Object.keys(verifyData || {});
+  if (savedKeys.length !== TICKER_INFO.length) {
+    console.error(`❌ Weryfikacja nieudana: oczekiwano ${TICKER_INFO.length} instrumentów, znaleziono ${savedKeys.length} kluczy.`);
+    console.error('   Klucze:', savedKeys);
+    process.exit(1);
+  }
+  // Sprawdź czy każdy rekord ma oryginalny ticker
+  let missingOriginalTicker = false;
+  for (const tickerInfo of TICKER_INFO) {
+    const rec = verifyData[firebaseKey(tickerInfo.ticker)];
+    if (!rec || rec.ticker !== tickerInfo.ticker) {
+      console.error(`❌ Brak lub nieprawidłowy rekord dla tickera ${tickerInfo.ticker} (klucz ${firebaseKey(tickerInfo.ticker)})`);
+      missingOriginalTicker = true;
+    }
+  }
+  if (missingOriginalTicker) {
+    process.exit(1);
+  }
+  console.log(`🔍 Weryfikacja OK: ${savedKeys.length} instrumentów zapisanych, wszystkie oryginalne tickery obecne w rekordach.`);
+
   console.log(`📋 Podsumowanie: ${priceCount} z ${TICKER_INFO.length} instrumentów z cenami, ${errorCount} z błędami.`);
 
   if (priceCount === 0 && TICKER_INFO.length > 0) {
