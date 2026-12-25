@@ -231,18 +231,6 @@ async function divSyncMarketData() {
   if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
   if (elConn) elConn.textContent = 'Po³¹czono z Firebase';
 
-  if (tickerCount === 0) {
-    divSetSyncStatus('PUSTY Wï¿½ZEï¿½', 'Wï¿½zeï¿½ kalkulator_emerytalny_dane_rynkowe jest pusty.');
-  } else if (errorCount > 0 && priceCount > 0) {
-    divSetSyncStatus('CZÊŒCIOWE DANE', priceCount + ' z ' + tickerCount + ' instrumentów z cenami, ' + errorCount + ' z b³êdami.');
-  } else {
-    divSetSyncStatus('AKTUALNE DANE', 'Wszystkie spï¿½ki zaktualizowane z Firebase.');
-  }
-
-  if (lastUpdate) {
-    const elUpd = divRealUpdated;
-    if (elUpd) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
-  }
   if (source) {
     const elSrc = divRealSource;
     if (elSrc) elSrc.textContent = source;

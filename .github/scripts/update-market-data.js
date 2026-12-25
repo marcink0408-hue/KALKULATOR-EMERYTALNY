@@ -7,8 +7,6 @@
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL || 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
 const FIREBASE_PATH = '/kalkulator_emerytalny_dane_rynkowe.json';
 
-// Tickery z nazwami z katalogu Portfela Dywidendowego (GPW + USA)
-// Źródło nazw: index.html (window.dividendCatalog)
 const TICKER_INFO = [
   { ticker: 'NEU.WA', name: 'Neuca', market: 'GPW' },
   { ticker: 'ACP.WA', name: 'Asseco Poland', market: 'GPW' },
@@ -33,21 +31,92 @@ const TICKER_INFO = [
 const TICKERS = TICKER_INFO.map(ti => ti.ticker);
 
 const YAHOO_HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
   'Accept': 'application/json, text/plain, */*',
-  'Accept-Language': 'pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7',
+  'Accept-Language': 'en-US,en;q=0.9,pl;q=0.8',
   'Referer': 'https://finance.yahoo.com/',
-  'Origin': 'https://finance.yahoo.com'
+  'Origin': 'https://finance.yahoo.com',
+  'Cache-Control': 'no-cache',
+  'Pragma': 'no-cache'
 };
 
-async function fetchJson(url) {
-  const res = await fetch(url, {
-    headers: YAHOO_HEADERS
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-  return res.json();
+const YAHOO_HOSTS = [
+  'https://query1.finance.yahoo.com',
+  'https://query2.finance.yahoo.com'
+];
+
+function delay(ms) {
+  return new Promise(r => setTimeout(r, ms));
 }
 
+async function fetchJsonWithRetry(url, maxRetries = 2) {
+  let lastErr = null;
+  for (let i = 0; i <= maxRetries; i++) {
+    try {
+      const res = await fetch(url, { headers: YAHOO_HEADERS });
+      if (!res.ok) {
+        lastErr = new Error(`HTTP ${res.status} for ${url}`);
+        if (res.status === 429 || res.status === 403) {
+          await delay(1500 * (i + 1));
+          continue;
+        }
+        throw lastErr;
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (i < maxRetries) {
+        await delay(1000 * (i + 1));
+      }
+    }
+  }
+  throw lastErr;
+}
+
+async function tryChartEndpoint(ticker) {
+  const errors = [];
+  for (const host of YAHOO_HOSTS) {
+    const url = `${host}/v8/finance/chart/${encodeURIComponent(ticker)}?range=1d&interval=1d`;
+    try {
+      const chart = await fetchJsonWithRetry(url, 1);
+      if (chart.chart && chart.chart.error) {
+        errors.push(`${host}: chart error ${chart.chart.error.code || chart.chart.error.description || 'unknown'}`);
+        continue;
+      }
+      if (chart.chart && chart.chart.result && chart.chart.result[0]) {
+        const meta = chart.chart.result[0].meta;
+        if (meta.regularMarketPrice != null) {
+          return { price: Number(meta.regularMarketPrice.toFixed(2)), currency: meta.currency || null, host };
+        }
+        errors.push(`${host}: empty result`);
+      } else {
+        errors.push(`${host}: no result`);
+      }
+    } catch (err) {
+      errors.push(`${host}: ${err.message}`);
+    }
+    await delay(500);
+  }
+  return { price: null, currency: null, host: null, errors };
+}
+
+async function tryQuoteEndpoint(ticker) {
+  const errors = [];
+  for (const host of YAHOO_HOSTS) {
+    const url = `${host}/v7/finance/quote?symbols=${encodeURIComponent(ticker)}`;
+    try {
+      const quote = await fetchJsonWithRetry(url, 1);
+      if (quote && quote.quoteResponse && quote.quoteResponse.result && quote.quoteResponse.result[0]) {
+        return { quote: quote.quoteResponse.result[0], host };
+      }
+      errors.push(`${host}: empty quote result`);
+    } catch (err) {
+      errors.push(`${host}: ${err.message}`);
+    }
+    await delay(500);
+  }
+  return { quote: null, host: null, errors };
+}
 async function fetchTickerData(tickerInfo) {
   const ticker = tickerInfo.ticker;
   const result = {
@@ -64,46 +133,26 @@ async function fetchTickerData(tickerInfo) {
     lastUpdated: new Date().toISOString(),
     source: 'Yahoo Finance',
     status: 'NIEAKTUALNE DANE',
-    fetchError: null
+    fetchError: null,
+    diagnostics: {}
   };
 
   try {
-    // 1. Aktualna cena i waluta z chart endpoint
-    const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=1d&interval=1d`;
-    let chart;
-    try {
-      chart = await fetchJson(chartUrl);
-    } catch (err) {
-      throw new Error(`Chart endpoint: ${err.message}`);
-    }
+    const chartResult = await tryChartEndpoint(ticker);
+    result.diagnostics.chart = chartResult.errors || [];
 
-    if (chart.chart && chart.chart.error) {
-      throw new Error(`Chart API error: ${chart.chart.error.description || chart.chart.error.code || 'unknown'}`);
-    }
-
-    if (chart.chart && chart.chart.result && chart.chart.result[0]) {
-      const meta = chart.chart.result[0].meta;
-      if (meta.regularMarketPrice != null) {
-        result.price = Number(meta.regularMarketPrice.toFixed(2));
-      }
-      if (meta.currency) {
-        result.currency = meta.currency;
-      }
+    if (chartResult.price != null) {
+      result.price = chartResult.price;
+      if (chartResult.currency) result.currency = chartResult.currency;
     } else {
-      throw new Error('Chart endpoint returned empty result');
+      throw new Error(`Wszystkie chart endpoints niedostępne: ${(chartResult.errors || []).join('; ') || 'brak szczegółów'}`);
     }
 
-    // 2. Dywidenda z quote endpoint (opcjonalna)
-    const quoteUrl = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(ticker)}`;
-    let quote;
-    try {
-      quote = await fetchJson(quoteUrl);
-    } catch (err) {
-      console.warn(`Quote endpoint dla ${ticker}: ${err.message}`);
-    }
+    const quoteResult = await tryQuoteEndpoint(ticker);
+    result.diagnostics.quote = quoteResult.errors || [];
 
-    if (quote && quote.quoteResponse && quote.quoteResponse.result && quote.quoteResponse.result[0]) {
-      const q = quote.quoteResponse.result[0];
+    if (quoteResult.quote) {
+      const q = quoteResult.quote;
       if (q.dividendYield != null) {
         result.dividendYield = Number(q.dividendYield);
       }
@@ -117,7 +166,6 @@ async function fetchTickerData(tickerInfo) {
       }
     }
 
-    // Ustaw status na podstawie dostępnych danych
     if (result.price != null) {
       result.status = result.dividendYield != null ? 'ZWERYFIKOWANA' : 'NIEPEŁNE DANE';
     } else {
@@ -130,14 +178,16 @@ async function fetchTickerData(tickerInfo) {
   }
 
   return result;
-}
-
 async function main() {
-  console.log('🔄 Rozpoczynanie aktualizacji danych rynkowych z Yahoo Finance...');
+  const runStartedAt = new Date().toISOString();
+  console.log(`🔄 Rozpoczynanie aktualizacji danych rynkowych z Yahoo Finance o ${runStartedAt}...`);
+  console.log(`📋 Liczba tickerów do aktualizacji: ${TICKER_INFO.length}`);
+
   const marketData = {};
   let priceCount = 0;
   let errorCount = 0;
   const errors = [];
+  const successes = [];
 
   for (const tickerInfo of TICKER_INFO) {
     try {
@@ -145,6 +195,7 @@ async function main() {
       marketData[tickerInfo.ticker] = data;
       if (data.price != null) {
         priceCount++;
+        successes.push(`${tickerInfo.ticker}=${data.price}${data.currency || ''}`);
         console.log(`✓ ${tickerInfo.ticker}: cena=${data.price} ${data.currency || ''}, dywidenda=${data.dividendYield != null ? (data.dividendYield*100).toFixed(2)+'%' : 'brak'}`);
       } else {
         errorCount++;
@@ -169,26 +220,24 @@ async function main() {
         lastUpdated: new Date().toISOString(),
         source: 'Yahoo Finance',
         status: 'NIEAKTUALNE DANE',
-        fetchError: err.message
+        fetchError: err.message,
+        diagnostics: {}
       };
     }
-    // Odstęp między zapytaniami (unikanie rate limitowania Yahoo)
-    await new Promise(r => setTimeout(r, 600));
+    await delay(800);
   }
 
+  const runFinishedAt = new Date().toISOString();
   console.log(`\n📊 Pobrano ceny dla ${priceCount}/${TICKER_INFO.length} instrumentów.`);
+  console.log(`🕐 Czas wykonania: ${runStartedAt} → ${runFinishedAt}`);
+  if (successes.length > 0) {
+    console.log(`✅ Sukcesy: ${successes.join(', ')}`);
+  }
   if (errorCount > 0) {
     console.log(`⚠️ Błędy dla ${errorCount} instrumentów:`);
     errors.forEach(e => console.log(`   - ${e}`));
   }
 
-  // Zapisz dane jeśli chociaż jeden instrument ma cenę
-  if (priceCount === 0) {
-    console.error('❌ Brak poprawnych cen dla żadnego instrumentu — nie zapisuję do Firebase.');
-    console.log('💾 Zapisuję struktury z błędami do Firebase (diagnostyka)...');
-  }
-
-  // 3. Zapis do Firebase Realtime Database przez REST API
   const putUrl = FIREBASE_DB_URL + FIREBASE_PATH;
   const putRes = await fetch(putUrl, {
     method: 'PUT',
@@ -207,9 +256,15 @@ async function main() {
 
   console.log('✅ Dane rynkowe zapisane w Firebase (węzeł kalkulator_emerytalny_dane_rynkowe).');
   console.log(`📋 Podsumowanie: ${priceCount} z ${TICKER_INFO.length} instrumentów z cenami, ${errorCount} z błędami.`);
+
+  if (priceCount === 0 && TICKER_INFO.length > 0) {
+    console.error('❌ WSZYSTKIE instrumenty zakończone błędem – nie udało się pobrać żadnej ceny.');
+    process.exit(1);
+  }
 }
 
 main().catch(err => {
   console.error('❌ Krytyczny błąd skryptu:', err);
   process.exit(1);
 });
+}
