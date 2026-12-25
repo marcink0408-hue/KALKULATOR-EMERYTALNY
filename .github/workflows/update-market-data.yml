@@ -29,3 +29,6 @@ jobs:
         env:
           FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
         run: node .github/scripts/update-market-data.js
+
+      - name: Show workflow summary
+        run: echo "✅ Synchronizacja danych rynkowych zakończona. Sprawdź logi wyżej dla szczegółów pobierania z Yahoo Finance i zapisu do Firebase (węzeł kalkulator_emerytalny_dane_rynkowe)."

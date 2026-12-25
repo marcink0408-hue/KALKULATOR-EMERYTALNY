@@ -162,7 +162,7 @@ function divSetSyncStatus(status, detail) {
       'AKTUALNE DANE': '#10b981',
       'DANE NIEAKTUALNE': '#f59e0b',
       'BÅÄ„D POBIERANIA': '#ef4444',
-      'BRAK DANYCH DLA SPÃ“ÅKI': '#94a3b8',
+      'CZÄ˜ÅšCIOWE DANE': '#94a3b8',
       'BRAK DANYCH': '#94a3b8'
     };
     el.innerHTML = '<span style="color:' + (colors[status] || '#94a3b8') + '">ğŸ“¡ ' + status + '</span>' + (detail ? ' <small style="opacity:0.7;">' + detail + '</small>' : '');
@@ -176,6 +176,9 @@ async function divSyncMarketData() {
   if (result && result._error === 401) {
     divSetSyncStatus('Bï¿½ï¿½D 401 ï¿½ BRAK PUBLICZNEGO DOSTï¿½PU', result._message);
     recalc();
+    divRealInstrumentCount.textContent = '—';
+    divRealErrorCount.textContent = '—';
+    divRealConnectionStatus.textContent = 'Brak dostêpu (401)';
     divRenderCatalog();
     divRenderHoldings();
     return;
@@ -183,6 +186,9 @@ async function divSyncMarketData() {
   if (result && result._error) {
     divSetSyncStatus('Bï¿½ï¿½D POBIERANIA', result._message);
     recalc();
+    divRealInstrumentCount.textContent = '—';
+    divRealErrorCount.textContent = '—';
+    divRealConnectionStatus.textContent = 'B³¹d po³¹czenia';
     divRenderCatalog();
     divRenderHoldings();
     return;
@@ -191,6 +197,9 @@ async function divSyncMarketData() {
   if (!data) {
     divSetSyncStatus('Bï¿½ï¿½D POBIERANIA', 'Brak poï¿½ï¿½czenia z Firebase lub wï¿½zeï¿½ niedostï¿½pny.');
     recalc();
+    divRealInstrumentCount.textContent = '—';
+    divRealErrorCount.textContent = '—';
+    divRealConnectionStatus.textContent = 'Brak po³¹czenia';
     divRenderCatalog();
     divRenderHoldings();
     return;
@@ -199,18 +208,44 @@ async function divSyncMarketData() {
   applyMarketDataToCatalog();
 
   const tickerCount = Object.keys(data).length;
-  let missingCount = 0;
+  let priceCount = 0;
+  let errorCount = 0;
+  let lastUpdate = '';
+  let source = '';
   window.dividendCatalog.forEach(c => {
     const md = data[c.ticker];
-    if (!md || md.price == null) missingCount++;
+    if (md) {
+      if (md.price != null) priceCount++;
+      if (md.fetchError || md.price == null) errorCount++;
+      if (md.lastUpdated && (!lastUpdate || md.lastUpdated > lastUpdate)) lastUpdate = md.lastUpdated;
+      if (md.source) source = md.source;
+    } else {
+      errorCount++;
+    }
   });
+
+  const elCount = divRealInstrumentCount;
+  const elErrors = divRealErrorCount;
+  const elConn = divRealConnectionStatus;
+  if (elCount) elCount.textContent = priceCount + ' z ' + tickerCount;
+  if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
+  if (elConn) elConn.textContent = 'Po³¹czono z Firebase';
 
   if (tickerCount === 0) {
     divSetSyncStatus('PUSTY Wï¿½ZEï¿½', 'Wï¿½zeï¿½ kalkulator_emerytalny_dane_rynkowe jest pusty.');
-  } else if (missingCount > 0) {
-    divSetSyncStatus('BRAK DANYCH DLA SPÓ£KI', missingCount + ' spï¿½ek bez notowaï¿½ w danych.');
+  } else if (errorCount > 0 && priceCount > 0) {
+    divSetSyncStatus('CZÊŒCIOWE DANE', priceCount + ' z ' + tickerCount + ' instrumentów z cenami, ' + errorCount + ' z b³êdami.');
   } else {
     divSetSyncStatus('AKTUALNE DANE', 'Wszystkie spï¿½ki zaktualizowane z Firebase.');
+  }
+
+  if (lastUpdate) {
+    const elUpd = divRealUpdated;
+    if (elUpd) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
+  }
+  if (source) {
+    const elSrc = divRealSource;
+    if (elSrc) elSrc.textContent = source;
   }
 
   recalc();
@@ -1387,6 +1422,11 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
             <div class="div-field"><label style="color:var(--muted)">Ostatnia dywidenda</label><span id="divRealLastDiv" style="color:var(--text)">â€”</span></div>
             <div class="div-field"><label style="color:var(--muted)">Å¹rÃ³dÅ‚o</label><span id="divRealSource" style="color:var(--text);font-size:.68rem">â€”</span></div>
             <div class="div-field"><label style="color:var(--muted)">Data aktualizacji</label><span id="divRealUpdated" style="color:var(--text);font-size:.68rem">â€”</span></div>
+          </div>
+          <div class="div-grid" style="margin-top:6px;font-size:.68rem">
+            <div class="div-field"><label style="color:var(--muted)">DostÄ™pne instrumenty</label><span id="divRealInstrumentCount" style="color:var(--text)">â€”</span></div>
+            <div class="div-field"><label style="color:var(--muted)">Instrumenty z bÅ‚Ä™dami</label><span id="divRealErrorCount" style="color:var(--text)">â€”</span></div>
+            <div class="div-field"><label style="color:var(--muted)">Stan poÅ‚Ä…czenia</label><span id="divRealConnectionStatus" style="color:var(--text)">â€”</span></div>
           </div>
           <p style="font-size:.68rem;color:var(--muted);margin:6px 0 0 0">Dane pobierane automatycznie z Firebase (wÄ™zeÅ‚ kalkulator_emerytalny_dane_rynkowe). Aktualizowane przez GitHub Actions z Yahoo Finance. Nie sÄ… to wyniki prognozy.</p>
         </div>
