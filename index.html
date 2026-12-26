@@ -178,6 +178,8 @@ function applyMarketDataToCatalog() {
   });
   if (updated > 0) divRenderCatalog();
   divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
 }
 
 function divSetSyncStatus(status, detail) {
@@ -208,6 +210,8 @@ async function divSyncMarketData() {
     document.getElementById('divRealConnectionStatus').textContent = 'Brak dostępu (401)';
     divRenderCatalog();
     divRenderHoldings();
+    divRenderTransactions();
+    divRenderCash();
     return;
   }
   if (result && result._error) {
@@ -218,6 +222,8 @@ async function divSyncMarketData() {
     document.getElementById('divRealConnectionStatus').textContent = 'Błąd połączenia';
     divRenderCatalog();
     divRenderHoldings();
+    divRenderTransactions();
+    divRenderCash();
     return;
   }
   const data = result;
@@ -229,6 +235,8 @@ async function divSyncMarketData() {
     document.getElementById('divRealConnectionStatus').textContent = 'Brak połączenia';
     divRenderCatalog();
     divRenderHoldings();
+    divRenderTransactions();
+    divRenderCash();
     return;
   }
 
@@ -1411,6 +1419,11 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <button class="btn-small secondary" onclick="divClearPortfolio()">🗑️ Wyczyść portfel</button>
           <span id="divHoldingsCount" style="font-size:.72rem;color:var(--muted);margin-left:auto">0 spółek</span>
         </div>
+        <div class="div-grid" style="margin:8px 0;padding:8px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:8px;font-size:.72rem">
+          <div class="div-field"><label>Gotówka dostępna</label><span id="divCashAvailable" style="color:var(--text);font-weight:600">0,00 zł</span></div>
+          <div class="div-field"><label>Gotówka wykorzystana</label><span id="divCashUsed" style="color:var(--text);font-weight:600">0,00 zł</span></div>
+          <div class="div-field"><label>Łączny kapitał</label><span id="divCashTotal" style="color:var(--text);font-weight:600">0,00 zł</span></div>
+        </div>
         <div class="table-box" style="max-height:340px">
           <table class="div-table">
             <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Udział %</th><th>Dyw. roczna (brutto)</th><th>YoC %</th><th></th></tr></thead>
@@ -1418,6 +1431,21 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           </table>
         </div>
         <div id="divHoldingsEmpty" class="empty" style="display:none">Portfel jest pusty. Dodaj spółki z katalogu.</div>
+      </div>
+
+      <!-- HISTORIA TRANSAKCJI -->
+      <div id="divSecTransactions" class="div-box" style="margin-top:16px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div class="div-title">Historia transakcji</div>
+          <button class="btn-small" onclick="divRenderTransactions()">Odśwież</button>
+        </div>
+        <div class="table-box" style="max-height:300px">
+          <table class="div-table">
+            <thead><tr><th>Data</th><th>Ticker</th><th>Typ</th><th>Akcje</th><th>Cena / akcja</th><th>Wartość brutto</th><th>Koszt / wzgotówka</th><th>Kurs FX</th><th></th></tr></thead>
+            <tbody id="divTxBody"></tbody>
+          </table>
+        </div>
+        <div id="divTxEmpty" class="empty" style="display:none">Brak transakcji.</div>
       </div>
 
       <div id="divSecEngine" class="div-box" style="display:none">
@@ -1691,9 +1719,13 @@ function dividendPortfolioCalc(){
     return yield_ * price;
   };
 
+  // Wartość rynkowa pozycji + dostępna gotówka = łączna wartość portfela
   const holdingsMarketValue = holdings.reduce((sum,h)=> sum + priceInPortCur(h)*(h.shares||0), 0);
+  const cashAvailable = window.dividendCash.available || 0;
+  const cashUsed = window.dividendCash.used || 0;
 
-  let portfolioValue = holdingsMarketValue;
+  let portfolioValue = holdingsMarketValue + cashAvailable;
+  let cash = cashAvailable;
   let totalContrib = startCapital;
   let totalTaxes = 0;
   let totalDivGross = 0;
@@ -1734,13 +1766,12 @@ function dividendPortfolioCalc(){
         yearContrib += annualContrib;
       }
 
-      // Kapitał startowy (pierwszy miesiąc pierwszego roku)
-      if(y===currentYear+1 && m===0 && startCapital>0){
-        portfolioValue += startCapital;
-      }
+      // Kapitał startowy już został dodany do gotówki na starcie – nie doliczaj ponownie
 
-      // Wzrost ceny akcji (niezależny od dywidendy)
-      portfolioValue *= (1+mPrice);
+      // Wzrost ceny akcji (tylko pozycje, nie gotówka)
+      const positionsValue = holdings.reduce((sum,h)=> sum + priceInPortCur(h)*(h.shares||0), 0);
+      const grownPositions = positionsValue * (1+mPrice);
+      portfolioValue = grownPositions + cash;
 
       // Dywidenda miesięczna brutto — z rzeczywistej rocznej dywidendy na akcję z katalogu
       let portfolioDivGross = 0;
@@ -1784,20 +1815,11 @@ function dividendPortfolioCalc(){
       totalDivNet += monthDivNet;
 
       if(reinvest && monthDivNet>0){
-        // Reinwestuj netto — dokup udziały, pomniejszone o prowizję
+        // Reinwestuj netto — dodaj do gotówki dostępnej do inwestowania
         const netForInvest = monthDivNet * (1 - feeRate);
         totalTaxes += monthDivNet * feeRate;
-        portfolioValue += netForInvest;
-        // Zwiększ liczbę akcji proporcjonalnie do wyceny portfela
-        const totalSharesNow = sharesByHolding.reduce((s,x)=>s+x.shares,0);
-        if(totalSharesNow>0 && portfolioValue>0){
-          const pricePerShare = portfolioValue / totalSharesNow;
-          const newSharesTotal = netForInvest / pricePerShare;
-          const ratio = newSharesTotal / totalSharesNow;
-          for(let hi=0; hi<sharesByHolding.length; hi++){
-            sharesByHolding[hi].shares *= (1+ratio);
-          }
-        }
+        cash += netForInvest;
+        portfolioValue += netForInvest; // gotówka zwiększa wartość portfela
       }
       // W trybie wypłaty dywidenda netto nie zwiększa wartości portfela akcji (dochód osobno)
     }
@@ -2222,9 +2244,12 @@ function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
 
 /* ================== BAZA SPÓŁEK DYWIDENDOWYCH ================== */
 
+window.dividendTransactions = window.dividendTransactions || [];
 window.dividendHoldings = window.dividendHoldings || [];
+window.dividendCash = window.dividendCash || { available: 0, used: 0, currency: 'PLN' };
 window.dividendFxRate = window.dividendFxRate || 4.00;
 window.dividendSort = { field:'dividendYield', dir:'desc' };
+window.dividendNextTxId = window.dividendNextTxId || 1;
 
 window.dividendCatalog = [
   { name:'Neuca', ticker:'NEU.WA', sector:'Farmacja', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
@@ -2314,25 +2339,427 @@ function divOpenAddStock(ticker){
 function divAddToPortfolio(company){
   const exists = window.dividendHoldings.find(h=>h.ticker===company.ticker);
   if(exists){ alert('Spółka już jest w portfelu.'); return; }
-  const shares = parseFloat(prompt('Liczba akcji '+company.name+' ('+company.ticker+'):','1'))||0;
-  if(shares<=0) return;
-  const price = parseFloat(prompt('Cena zakupu za akcję ('+company.currency+'). Aktualna: '+divFmt(company.price)+'. Wpisz 0 jeśli nieznana:', company.price||0))||0;
+  // Dodaj spółkę jako obserwowaną pozycję (0 akcji) – bez automatycznego zakupu
   window.dividendHoldings.push({
     ticker:company.ticker, name:company.name, sector:company.sector, market:company.market,
-    currency:company.currency, shares:shares, buyPrice:price, currentPrice:company.price||0,
+    currency:company.currency, shares:0, buyPrice:0, currentPrice:company.price||0,
     lastDividend:company.lastDividend||0, dividendYield:company.dividendYield||0,
-    addedAt:new Date().toISOString()
+    addedAt:new Date().toISOString(), purchased:false
   });
+  // Upewnij się, że w transakcjach nie ma śladu (brak zakupu)
   divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
   divMarkDirty();
 }
 
 function divRemoveHolding(idx){
-  if(confirm('Usunąć spółkę z portfela?')){ window.dividendHoldings.splice(idx,1); divRenderHoldings(); divMarkDirty(); }
+  const h = window.dividendHoldings[idx];
+  if(!h) return;
+  if((h.shares||0) > 0){
+    alert('Najpierw sprzedaj wszystkie akcje tej spółki, zanim usuniesz ją z portfela.');
+    return;
+  }
+  if(confirm('Usunąć spółkę '+h.name+' z listy obserwowanych?')){ window.dividendHoldings.splice(idx,1); divRenderHoldings(); divRenderTransactions(); divRenderCash(); divMarkDirty(); }
 }
 
 function divClearPortfolio(){
-  if(confirm('Wyczyścić cały portfel dywidendowy?')){ window.dividendHoldings=[]; divRenderHoldings(); divMarkDirty(); }
+  const hasPositions = window.dividendHoldings.some(h=>(h.shares||0)>0);
+  if(hasPositions){ alert('Najpierw sprzedaj wszystkie pozycje, zanim wyczyścisz portfel.'); return; }
+  if(confirm('Wyczyścić cały portfel dywidendowy?')){ window.dividendHoldings=[]; window.dividendTransactions=[]; window.dividendCash={available:0, used:0, currency:'PLN'}; divRenderHoldings(); divRenderTransactions(); divRenderCash(); divMarkDirty(); }
+}
+
+/* ================== ZAKUP AKCJI ================== */
+
+function divOpenBuyDialog(ticker){
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
+  if(!h){ alert('Spółka nie znajduje się w portfelu.'); return; }
+  const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
+  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+
+  const dlg = document.createElement('div');
+  dlg.className = 'div-modal';
+  dlg.style.display = 'flex';
+  dlg.innerHTML =
+    '<div class="div-modal-content" style="max-width:460px;padding:16px">'+
+    '<div class="div-title">Zakup akcji — '+h.name+'</div>'+
+    '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
+    '<div class="div-field"><label>Aktualna cena</label><span style="color:var(--text)">'+divPriceFmt(price, currency)+'</span></div>'+
+    '<div class="div-field"><label>Waluta notowania</label><span style="color:var(--text)">'+currency+'</span></div>'+
+    '<div class="div-field"><label>Kurs USD/PLN</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
+    '<div class="div-field"><label>Cena w walucie portfela</label><span style="color:var(--text)">'+divPriceFmt(priceInPortCur, portCur)+'</span></div>'+
+    '</div>'+
+    '<div class="div-grid">'+
+    '<div class="div-field"><label>Sposób zakupu</label>'+
+    '<select id="buyMode" onchange="divBuyModeChanged()" style="width:100%">'+
+    '<option value="shares">A. Podaj liczbę akcji</option>'+
+    '<option value="amount">B. Podaj kwotę inwestycji</option>'+
+    '</select></div>'+
+    '<div class="div-field" id="buySharesField"><label>Liczba akcji</label><input type="number" id="buyShares" step="0.0001" min="0" value="1" oninput="divBuyCalc()"></div>'+
+    '<div class="div-field" id="buyAmountField" style="display:none"><label>Kwota inwestycji ('+portCur+')</label><input type="number" id="buyAmount" step="0.01" min="0" value="0" oninput="divBuyCalc()"></div>'+
+    '</div>'+
+    '<div class="div-grid" style="margin-top:8px">'+
+    '<div class="div-field"><label>Prowizja (%)</label><input type="number" id="buyFeeRate" step="0.01" value="0" oninput="divBuyCalc()"></div>'+
+    '<div class="div-field"><label>Koszt przewalutowania (%)</label><input type="number" id="buyFxCost" step="0.01" value="0.5" oninput="divBuyCalc()"></div>'+
+    '</div>'+
+    '<div class="div-grid" style="margin-top:8px;font-size:.72rem;color:var(--muted)">'+
+    '<div class="div-field"><label>Koszt brutto</label><span id="buyGross" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Prowizja</label><span id="buyFee" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Przewalutowanie</label><span id="buyFx" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Łączny koszt</label><span id="buyTotal" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Dostępna gotówka</label><span id="buyCash" style="color:var(--text);font-weight:600">—</span></div>'+
+    '</div>'+
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">'+
+    '<button class="btn-small secondary" onclick="this.closest(\'.div-modal\').remove()">Anuluj</button>'+
+    '<button class="btn" id="buyConfirmBtn" onclick="divExecuteBuy(\''+ticker+'\')">Zatwierdź zakup</button>'+
+    '</div>'+
+    '</div>';
+  document.body.appendChild(dlg);
+  divBuyModeChanged();
+  divBuyCalc();
+}
+
+function divBuyModeChanged(){
+  const m = $('buyMode');
+  const sf = $('buySharesField');
+  const af = $('buyAmountField');
+  if(m.value === 'shares'){ sf.style.display=''; af.style.display='none'; }
+  else { sf.style.display='none'; af.style.display=''; }
+  divBuyCalc();
+}
+
+function divBuyCalc(){
+  const m = $('buyMode');
+  const sharesInput = $('buyShares');
+  const amountInput = $('buyAmount');
+  const feeRate = parseFloat($('buyFeeRate').value)||0;
+  const fxCost = parseFloat($('buyFxCost').value)||0;
+  const btn = $('buyConfirmBtn');
+  const tickerMatch = btn ? btn.onclick.toString().match(/\\'([^\\']+)\\/) : null;
+  const ticker = tickerMatch ? tickerMatch[1] : null;
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
+  if(!h) return;
+  const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
+  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+
+  let shares = 0, amount = 0;
+  if(m.value === 'shares'){
+    shares = parseFloat(sharesInput.value)||0;
+    amount = shares * price;
+  } else {
+    amount = parseFloat(amountInput.value)||0;
+    shares = price > 0 ? amount / price : 0;
+  }
+
+  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+  const grossInPortCur = shares * priceInPortCur;
+  const fee = grossInPortCur * (feeRate/100);
+  const fxCharge = (currency!==portCur) ? grossInPortCur * (fxCost/100) : 0;
+  const total = grossInPortCur + fee + fxCharge;
+
+  const cashAvail = window.dividendCash.available || 0;
+  const cashEl = $('buyCash');
+  if(cashEl) cashEl.textContent = divFmt(cashAvail) + (cashAvail < total ? ' (brakuje środków)' : '');
+
+  if(btn) btn.disabled = total <= 0 || total > cashAvail;
+
+  const set=(id,val)=>{ const el=$(id); if(el) el.textContent = divPriceFmt(val||0, portCur); };
+  set('buyGross', grossInPortCur);
+  set('buyFee', fee);
+  set('buyFx', fxCharge);
+  set('buyTotal', total);
+}
+
+function divExecuteBuy(ticker){
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
+  if(!h) return;
+  const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
+  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+
+  const m = $('buyMode').value;
+  let shares = 0, amount = 0;
+  if(m === 'shares'){ shares = parseFloat($('buyShares').value)||0; amount = shares * price; }
+  else { amount = parseFloat($('buyAmount').value)||0; shares = price > 0 ? amount / price : 0; }
+  if(shares <= 0) return;
+
+  const feeRate = parseFloat($('buyFeeRate').value)||0;
+  const fxCost = parseFloat($('buyFxCost').value)||0;
+  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+  const grossInPortCur = shares * priceInPortCur;
+  const fee = grossInPortCur * (feeRate/100);
+  const fxCharge = (currency!==portCur) ? grossInPortCur * (fxCost/100) : 0;
+  const total = grossInPortCur + fee + fxCharge;
+
+  const cashAvail = window.dividendCash.available || 0;
+  if(total > cashAvail){ alert('Niewystarczająca ilość gotówki.'); return; }
+
+  const tx = {
+    id: 'tx'+(window.dividendNextTxId++),
+    type: 'BUY',
+    ticker: ticker,
+    name: h.name,
+    market: h.market,
+    currency: currency,
+    shares: shares,
+    pricePerShare: price,
+    grossValue: shares * price,
+    fee: fee,
+    fxCost: fxCharge,
+    totalCost: total,
+    fxRate: currency!==portCur ? fx : 1,
+    date: new Date().toISOString(),
+    settled: true
+  };
+  window.dividendTransactions.push(tx);
+  window.dividendCash.available = cashAvail - total;
+  window.dividendCash.used = (window.dividendCash.used||0) + total;
+  window.dividendCash.currency = portCur;
+
+  const oldShares = h.shares||0;
+  const oldCost = (h.buyPrice||0) * oldShares;
+  const newShares = oldShares + shares;
+  const newAvgPrice = newShares > 0 ? (oldCost + (shares*price)) / newShares : 0;
+  h.shares = newShares;
+  h.buyPrice = newAvgPrice;
+  h.currentPrice = price;
+  h.purchased = true;
+
+  document.querySelector('.div-modal').remove();
+  divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
+  divMarkDirty();
+}
+
+/* ================== SPRZEDAŻ AKCJI ================== */
+
+function divOpenSellDialog(ticker){
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
+  if(!h || (h.shares||0) <= 0){ alert('Brak akcji do sprzedaży.'); return; }
+  const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
+  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+
+  const dlg = document.createElement('div');
+  dlg.className = 'div-modal';
+  dlg.style.display = 'flex';
+  dlg.innerHTML =
+    '<div class="div-modal-content" style="max-width:460px;padding:16px">'+
+    '<div class="div-title">Sprzedaż akcji — '+h.name+'</div>'+
+    '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
+    '<div class="div-field"><label>Posiadane akcje</label><span style="color:var(--text)">'+(h.shares||0).toFixed(4)+'</span></div>'+
+    '<div class="div-field"><label>Aktualna cena</label><span style="color:var(--text)">'+divPriceFmt(price, currency)+'</span></div>'+
+    '<div class="div-field"><label>Waluta notowania</label><span style="color:var(--text)">'+currency+'</span></div>'+
+    '<div class="div-field"><label>Cena w walucie portfela</label><span style="color:var(--text)">'+divPriceFmt(priceInPortCur, portCur)+'</span></div>'+
+    '</div>'+
+    '<div class="div-grid">'+
+    '<div class="div-field"><label>Liczba akcji do sprzedaży</label><input type="number" id="sellShares" step="0.0001" min="0" max="'+(h.shares||0)+'" value="'+(h.shares||0)+'" oninput="divSellCalc()"></div>'+
+    '<div class="div-field"><label>Prowizja (%)</label><input type="number" id="sellFeeRate" step="0.01" value="0" oninput="divSellCalc()"></div>'+
+    '<div class="div-field"><label>Koszt przewalutowania (%)</label><input type="number" id="sellFxCost" step="0.01" value="0.5" oninput="divSellCalc()"></div>'+
+    '</div>'+
+    '<div class="div-grid" style="margin-top:8px;font-size:.72rem;color:var(--muted)">'+
+    '<div class="div-field"><label>Wartość brutto</label><span id="sellGross" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Prowizja</label><span id="sellFee" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Przewalutowanie</label><span id="sellFx" style="color:var(--text);font-weight:600">—</span></div>'+
+    '<div class="div-field"><label>Kwota netto do gotówki</label><span id="sellNet" style="color:var(--text);font-weight:600">—</span></div>'+
+    '</div>'+
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">'+
+    '<button class="btn-small secondary" onclick="this.closest(\'.div-modal\').remove()">Anuluj</button>'+
+    '<button class="btn" id="sellConfirmBtn" onclick="divExecuteSell(\''+ticker+'\')">Zatwierdź sprzedaż</button>'+
+    '</div>'+
+    '</div>';
+  document.body.appendChild(dlg);
+  divSellCalc();
+}
+
+function divSellCalc(){
+  const btn = $('sellConfirmBtn');
+  const tickerMatch = btn ? btn.onclick.toString().match(/\\'([^\\']+)\\/) : null;
+  const ticker = tickerMatch ? tickerMatch[1] : null;
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
+  if(!h) return;
+  const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
+  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+
+  const shares = parseFloat($('sellShares').value)||0;
+  const feeRate = parseFloat($('sellFeeRate').value)||0;
+  const fxCost = parseFloat($('sellFxCost').value)||0;
+
+  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+  const grossInPortCur = shares * priceInPortCur;
+  const fee = grossInPortCur * (feeRate/100);
+  const fxCharge = (currency!==portCur) ? grossInPortCur * (fxCost/100) : 0;
+  const net = grossInPortCur - fee - fxCharge;
+
+  const set=(id,val)=>{ const el=$(id); if(el) el.textContent = divPriceFmt(val||0, portCur); };
+  set('sellGross', grossInPortCur);
+  set('sellFee', fee);
+  set('sellFx', fxCharge);
+  set('sellNet', net);
+  if(btn) btn.disabled = shares <= 0 || shares > (h.shares||0);
+}
+
+function divExecuteSell(ticker){
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
+  if(!h || (h.shares||0) <= 0) return;
+  const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
+  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+
+  const shares = parseFloat($('sellShares').value)||0;
+  if(shares <= 0 || shares > (h.shares||0)) return;
+
+  const feeRate = parseFloat($('sellFeeRate').value)||0;
+  const fxCost = parseFloat($('sellFxCost').value)||0;
+  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+  const grossInPortCur = shares * priceInPortCur;
+  const fee = grossInPortCur * (feeRate/100);
+  const fxCharge = (currency!==portCur) ? grossInPortCur * (fxCost/100) : 0;
+  const net = grossInPortCur - fee - fxCharge;
+
+  const tx = {
+    id: 'tx'+(window.dividendNextTxId++),
+    type: 'SELL',
+    ticker: ticker,
+    name: h.name,
+    market: h.market,
+    currency: currency,
+    shares: shares,
+    pricePerShare: price,
+    grossValue: shares * price,
+    fee: fee,
+    fxCost: fxCharge,
+    totalCost: net,
+    fxRate: currency!==portCur ? fx : 1,
+    date: new Date().toISOString(),
+    settled: true
+  };
+  window.dividendTransactions.push(tx);
+  window.dividendCash.available = (window.dividendCash.available||0) + net;
+  window.dividendCash.used = Math.max(0, (window.dividendCash.used||0) - net);
+
+  h.shares = Math.max(0, (h.shares||0) - shares);
+  h.currentPrice = price;
+  if(h.shares <= 0){ h.shares = 0; h.buyPrice = 0; h.purchased = false; }
+
+  document.querySelector('.div-modal').remove();
+  divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
+  divMarkDirty();
+}
+
+/* ================== HISTORIA TRANSAKCJI ================== */
+
+function divDeleteTransaction(txId){
+  const tx = window.dividendTransactions.find(t=>t.id===txId);
+  if(!tx) return;
+  if(!confirm('Usunąć transakcję '+tx.type+' '+tx.ticker+' z '+tx.date.slice(0,10)+'?')) return;
+  if(tx.type === 'BUY'){
+    window.dividendCash.available = (window.dividendCash.available||0) + tx.totalCost;
+    window.dividendCash.used = Math.max(0, (window.dividendCash.used||0) - tx.totalCost);
+  } else {
+    window.dividendCash.available = Math.max(0, (window.dividendCash.available||0) - tx.totalCost);
+    window.dividendCash.used = (window.dividendCash.used||0) + tx.totalCost;
+  }
+  window.dividendTransactions = window.dividendTransactions.filter(t=>t.id!==txId);
+  divRebuildPositions();
+  divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
+  divMarkDirty();
+}
+
+function divRebuildPositions(){
+  window.dividendHoldings.forEach(h=>{ h.shares=0; h.buyPrice=0; h.purchased=false; });
+  const sorted = [...window.dividendTransactions].sort((a,b)=>new Date(a.date)-new Date(b.date));
+  const posMap = {};
+  window.dividendHoldings.forEach(h=>{ posMap[h.ticker]=h; });
+  sorted.forEach(tx=>{
+    if(!posMap[tx.ticker]){
+      const cat = window.dividendCatalog.find(c=>c.ticker===tx.ticker);
+      window.dividendHoldings.push({
+        ticker:tx.ticker, name:tx.name, sector:(cat&&cat.sector)||'', market:tx.market,
+        currency:tx.currency, shares:0, buyPrice:0, currentPrice:(cat&&cat.price!=null)?cat.price:0,
+        lastDividend:0, dividendYield:0, addedAt:tx.date, purchased:false
+      });
+      posMap[tx.ticker] = window.dividendHoldings[window.dividendHoldings.length-1];
+    }
+    const p = posMap[tx.ticker];
+    if(tx.type === 'BUY'){
+      const oldShares = p.shares||0;
+      const oldCost = (p.buyPrice||0) * oldShares;
+      const newShares = oldShares + tx.shares;
+      p.shares = newShares;
+      p.buyPrice = newShares > 0 ? (oldCost + (tx.shares * tx.pricePerShare)) / newShares : 0;
+      p.purchased = newShares > 0;
+    } else {
+      p.shares = Math.max(0, (p.shares||0) - tx.shares);
+      if(p.shares <= 0){ p.shares = 0; p.buyPrice = 0; p.purchased = false; }
+    }
+    p.currentPrice = (window.dividendCatalog.find(c=>c.ticker===tx.ticker)||{price:0}).price || p.currentPrice;
+  });
+}
+
+function divRenderTransactions(){
+  const body = $('divTxBody');
+  if(!body) return;
+  body.innerHTML='';
+  const txs = [...window.dividendTransactions].sort((a,b)=>new Date(b.date)-new Date(a.date));
+  if(txs.length===0){
+    body.innerHTML='<tr><td colspan="9" style="text-align:center;color:var(--muted)">Brak transakcji.</td></tr>';
+    return;
+  }
+  txs.forEach(tx=>{
+    const sign = tx.type==='BUY' ? '-' : '+';
+    const cls = tx.type==='BUY' ? '#f87171' : '#34d399';
+    const tr=document.createElement('tr');
+    tr.innerHTML =
+      '<td style="font-size:.7rem">'+new Date(tx.date).toLocaleDateString('pl-PL')+'</td>'+
+      '<td style="font-size:.7rem"><strong>'+tx.ticker+'</strong></td>'+
+      '<td style="font-size:.7rem">'+tx.type+'</td>'+
+      '<td style="font-size:.7rem">'+tx.shares.toFixed(4)+'</td>'+
+      '<td style="font-size:.7rem">'+divPriceFmt(tx.pricePerShare, tx.currency)+'</td>'+
+      '<td style="font-size:.7rem">'+divPriceFmt(tx.grossValue, tx.currency)+'</td>'+
+      '<td style="font-size:.7rem;color:'+cls+';">'+sign+divPriceFmt(tx.totalCost, $('divPortfolioCurrency')?$('divPortfolioCurrency').value:'PLN')+'</td>'+
+      '<td style="font-size:.7rem">'+tx.fxRate.toFixed(4)+'</td>'+
+      '<td style="font-size:.7rem"><button class="btn-small" onclick="divDeleteTransaction(\''+tx.id+'\')">Usuń</button></td>';
+    body.appendChild(tr);
+  });
+}
+
+function divRenderCash(){
+  const avail=$('divCashAvailable');
+  const used=$('divCashUsed');
+  const total=$('divCashTotal');
+  const cur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const availVal = window.dividendCash.available||0;
+  const usedVal = window.dividendCash.used||0;
+  if(avail) avail.textContent = divPriceFmt(availVal, cur);
+  if(used) used.textContent = divPriceFmt(usedVal, cur);
+  if(total) total.textContent = divPriceFmt(availVal+usedVal, cur);
+}
+
+function divComputePositions(){
+  divRebuildPositions();
 }
 
 function divRenderHoldings(){
@@ -2380,17 +2807,25 @@ function divRenderHoldings(){
     }
     totalValue += value; totalCost += cost; totalDivYear += divYear;
     const tr=document.createElement('tr');
+    const canBuy = (h.shares||0) === 0 && h.currentPrice > 0;
+    const canSell = (h.shares||0) > 0;
+    const actionBtns = canSell
+      ? '<button class="btn-small" onclick="divOpenSellDialog(\''+h.ticker+'\')">Sprzedaj</button> <button class="btn-small secondary" onclick="divOpenBuyDialog(\''+h.ticker+'\')">Dokup</button>'
+      : canBuy
+        ? '<button class="btn-small" onclick="divOpenBuyDialog(\''+h.ticker+'\')">Kup</button>'
+        : '';
+    const removeBtn = canSell ? '' : '<button class="btn-small secondary" onclick="divRemoveHolding('+i+')">Usuń</button>';
     tr.innerHTML =
       '<td><strong>'+h.name+'</strong></td>'+
       '<td>'+h.ticker+'</td>'+
-      '<td>'+(h.shares||0).toFixed(2)+'</td>'+
+      '<td>'+(h.shares||0).toFixed(4)+'</td>'+
       '<td>'+divPriceFmt(buyInPortCur, portCur)+'</td>'+
       '<td>'+divPriceFmt(value, portCur)+'</td>'+
       '<td style="color:'+(gain>=0?'#10b981':'#f87171')+';">'+(gain>=0?'+':'')+divPriceFmt(gain, portCur)+'</td>'+
       '<td>'+sharePct.toFixed(1)+'%</td>'+
       '<td>'+divPriceFmt(divYear, portCur)+'</td>'+
       '<td>'+(h.buyPrice>0?((divYear/cost)*100).toFixed(2):0)+'%</td>'+
-      '<td><button class="btn-small" onclick="divRemoveHolding('+i+')">Usuń</button></td>';
+      '<td>'+actionBtns+removeBtn+'</td>';
     body.appendChild(tr);
   });
   if(count) count.textContent = window.dividendHoldings.length+' spółek';
