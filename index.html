@@ -443,6 +443,12 @@ window.divAddToPortfolio = divAddToPortfolio;
 window.divToggleModalSelection = divToggleModalSelection;
 window.divModalSelectAll = divModalSelectAll;
 window.divModalSelectNone = divModalSelectNone;
+window.divSetModalSort = divSetModalSort;
+window.divRenderModalCatalog = divRenderModalCatalog;
+window.divRenderCatalog = divRenderCatalog;
+window.divSyncFromCard = divSyncFromCard;
+window.recalc = recalc;
+window.divRunSimulation = divRunSimulation;
 
 /* Uruchom inicjalizację aplikacji dopiero po załadowaniu tego modułu Firebase.
    Skrypt klasyczny (z funkcjami aplikacji) ładuje się przed tym modułem,
@@ -2590,8 +2596,8 @@ function divOpenSellDialog(ticker){
     '<button class="btn" id="sellConfirmBtn" onclick="divExecuteSell(\''+ticker+'\')">Zatwierdź sprzedaż</button>'+
     '</div>'+
     '</div>';
-  window.dividendSellTicker = ticker;\n  divSellCalc();
-  divSellCalc();;
+  window.dividendSellTicker = ticker;
+  divSellCalc();
 }
 
 function divSellCalc(){
