@@ -1356,7 +1356,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div class="div-modal-footer-fullscreen">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
               <div style="font-size:.75rem;color:var(--muted)">
-                <span id="divModalSelectedCountFooter">Zaznaczone: 0</span>
+                <span id="divModalSelectedCount">Zaznaczone: 0</span>
                 <span id="divModalDupInfo" style="font-size:.7rem;color:#f59e0b;margin-left:8px"></span>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1376,6 +1376,11 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <button class="btn" onclick="divShowSection('portfolio')" id="divBtnPortfolio">📂 Mój portfel</button>
         <button class="btn" onclick="divShowSection('engine')" id="divBtnEngine">⚙️ Parametry i scenariusze</button>
         <button class="btn" onclick="divShowSection('reports')" id="divBtnReports">📈 Wykresy i raport</button>
+        <button class="btn" onclick="divShowSection('ranking')" id="divBtnRanking">🏆 Ranking dywidendowy</button>
+        <button class="btn" onclick="divShowSection('schedule')" id="divBtnSchedule">📅 Harmonogram dywidend</button>
+        <button class="btn" onclick="divShowSection('analysisST')" id="divBtnAnalysisST">🔬 Analiza krótka</button>
+        <button class="btn" onclick="divShowSection('analysisLT')" id="divBtnAnalysisLT">🎯 Analiza długa</button>
+        <button class="btn" onclick="divShowSection('charts')" id="divBtnCharts">📊 Wykresy portfela</button>
       </div>
 
       <div id="divSecCatalog" class="div-box">
@@ -1601,6 +1606,111 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <b>⚠️ Informacja o ryzyku:</b> Żadna spółka nie gwarantuje wypłaty dywidendy. Wysokość dywidendy zależy od wyników finansowych spółki i decyzji jej organów. Historyczna regularność wypłat ani wieloletni wzrost dywidendy nie gwarantują kontynuacji w przyszłości. Cena akcji może spadać, a dywidenda może zostać obniżona lub zawieszona.<br>
           Wysoka stopa dywidendy nie oznacza automatycznie atrakcyjnej inwestycji. Historyczna stopa dywidendy nie jest gwarancją przyszłego dochodu. Spadek ceny akcji może sztucznie zwiększyć bieżącą stopę dywidendy. Wyniki symulacji to szacunki, nie gwarancje.
         </div>
+      </div>
+      <div id="divSecRanking" class="div-box" style="display:none">
+        <div class="div-title">🏆 Ranking spółek dywidendowych</div>
+        <div class="div-sub">Dwa niezależne tryby analizy: <strong>zysk krótkoterminowy</strong> (domknięcie luki dywidendowej) i <strong>zysk długoterminowy</strong> (portfel pasywny). Ranking obliczany z rzeczywistych danych katalogu i Firebase. Brak danych oznaczone jako "brak danych" — nie są wymyślane.</div>
+        <div class="div-scenario">
+          <span class="scen-chip active-div" id="rankModeST" onclick="rankSetMode('st')">Zysk krótkoterminowy</span>
+          <span class="scen-chip" id="rankModeLT" onclick="rankSetMode('lt')">Zysk długoterminowy</span>
+          <span class="scen-chip active-div" id="rankMarketAll" onclick="rankSetMarket('all')">Wszystkie rynki</span>
+          <span class="scen-chip" id="rankMarketGPW" onclick="rankSetMarket('GPW')">GPW</span>
+          <span class="scen-chip" id="rankMarketUSA" onclick="rankSetMarket('USA')">USA</span>
+          <button class="btn-small" onclick="rankRender()">Przelicz ranking</button>
+        </div>
+        <div id="rankingKpi" class="div-kpi" style="margin:8px 0"></div>
+        <div id="rankingCards" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px;margin-top:8px"></div>
+        <div id="rankingNote" class="empty" style="margin-top:10px"></div>
+      </div>
+      <div id="divSecSchedule" class="div-box" style="display:none">
+        <div class="div-title">📅 Harmonogram dywidend i symulator rotacji kapitału</div>
+        <div class="div-sub">Planowanie entrare/wyjścia pod odcięcie dywidendy. Symulacja to obszar distinct od rzeczywistego portfela — nie nadpisuje zakupów ani transakcji.</div>
+        <div class="div-grid" style="margin:8px 0">
+          <div class="div-field"><label>Kwota na jedną pozycję (PLN)</label><input type="number" id="schedCapital" value="5000" step="100" oninput="scheduleCompute()"></div>
+          <div class="div-field"><label>Minimalna stopa dywidendy (%)</label><input type="number" id="schedMinYield" value="1.0" step="0.1" oninput="scheduleCompute()"></div>
+          <div class="div-field"><label>Sesji przed odcięciem (zakup)</label><input type="number" id="schedBefore" value="5" step="1" oninput="scheduleCompute()"></div>
+          <div class="div-field"><label>Sesji po odcięciu (sprzedaż)</label><input type="number" id="schedAfter" value="3" step="1" oninput="scheduleCompute()"></div>
+        </div>
+        <div class="div-grid" style="margin:8px 0">
+          <div class="div-field"><label>Tryb kapitału</label><select id="schedMode" onchange="scheduleCompute()"><option value="unlimited">Bez limitu pozycji (osobna kwota na pozycję)</option><option value="singlePool">Jedna pula kapitału (brak nakładania się)</option></select></div>
+          <div class="div-field"><label>Akcje ułamkowe</label><select id="schedFractional" onchange="scheduleCompute()"><option value="1">TAK (ułamkowe)</option><option value="0">NIE (pełne sztuki)</option></select></div>
+          <div class="div-field"><label>Rodzaj opodatkowania</label><select id="schedTax" onchange="scheduleCompute()"><option value="standard">Standardowy 19%</option><option value="ike">IKE/IKZE (brak podatku 19%)</option><option value="wht">Podatek u źródła (WHT)</option></select></div>
+          <div class="div-field" style="grid-column:1/-1"><label>Spółki w harmonogramie</label><select id="schedStocks" multiple size="4" style="width:100%" onchange="scheduleCompute()"></select></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+          <button class="btn" onclick="schedAddManual()">+ Ręcznie dodaj spółkę</button>
+          <button class="btn secondary" onclick="schedEditSelected()">✏️ Edytuj zaznaczoną</button>
+          <button class="btn secondary" onclick="schedDeleteSelected()">🗑️ Usuń zaznaczoną</button>
+          <button class="btn secondary" onclick="schedResetDefault()">↩️ Przywróć domyślny zestaw</button>
+          <button class="btn danger" onclick="schedClearAll()">🧹 Wyczyść listę</button>
+          <span id="schedInfo" style="color:var(--muted);font-size:.72rem;align-self:center;margin-left:auto"></span>
+        </div>
+        <div id="schedKpi" class="div-kpi" style="margin:8px 0"></div>
+        <div class="table-box" style="margin-top:8px">
+          <table class="div-table" id="schedTable">
+            <thead><tr>
+              <th>Status</th><th>Spółka / Ticker</th><th>Rynek</th><th>Kurs</th><th>Dyw./akcję</th><th>Stopa dyw.</th><th>Plan. zakup</th><th>Odcięcie</th><th>Plan. sprzedaż</th><th>Akcje</th><th>Kapitał</th><th>Dyw. brutto</th><th>Zysk netto</th><th>Przyczyna pominięcia</th>
+            </tr></thead>
+            <tbody id="schedBody"></tbody>
+          </table>
+        </div>
+        <div id="schedNote" class="empty" style="margin-top:8px"></div>
+      </div>
+      <div id="divSecAnalysisST" class="div-box" style="display:none">
+        <div class="div-title">🔬 Analiza krótkoterminowa — moment zakupu pod dywidendę</div>
+        <div class="div-sub">Określa czy cena i termin sprzyjają zakupowi przed odcięciem. Wynik to szacunek, nie gwarancja zysku.</div>
+        <div class="div-grid" style="margin:8px 0">
+          <div class="div-field"><label>Nazwa / ticker</label><input type="text" id="astTicker" placeholder="np. PGE.WA" value="PGE.WA"></div>
+          <div class="div-field"><label>Kapitał na pozycję (PLN)</label><input type="number" id="astCapital" value="10000" step="100"></div>
+          <div class="div-field"><label>Aktualna cena (PLN)</label><input type="number" id="astPrice" value="8.50" step="0.01"></div>
+          <div class="div-field"><label>Data odcięcia dywidendy</label><input type="date" id="astExDate"></div>
+          <div class="div-field"><label>Dywidenda na akcję (PLN)</label><input type="number" id="astDiv" value="0.40" step="0.01"></div>
+          <div class="div-field"><label>Kurs vs EMA 200</label><select id="astEma"><option value="above">Powyżej EMA 200 (trend wzrostowy)</option><option value="below">Poniżej EMA 200 (trend spadkowy)</option></select></div>
+          <div class="div-field"><label>RSI (14)</label><input type="number" id="astRsi" value="55" step="0.1" min="0" max="100"></div>
+          <div class="div-field"><label>Rodzaj rachunku</label><select id="astAccount"><option value="standard">Standardowy (podatek 19%)</option><option value="ike">IKE/IKZE (brak podatku 19%)</option></select></div>
+        </div>
+        <div style="display:flex;gap:8px;margin:10px 0">
+          <button class="btn" onclick="astCompute()">Oblicz analizę</button>
+          <button class="btn secondary" onclick="astLoadFromCatalog()">Wczytaj z katalogu</button>
+        </div>
+        <div id="astResult" style="margin-top:10px"></div>
+        <div id="astNote" class="empty" style="margin-top:8px"></div>
+      </div>
+      <div id="divSecAnalysisLT" class="div-box" style="display:none">
+        <div class="div-title">🎯 Ocena długoterminowa pojedynczej spółki</div>
+        <div class="div-sub">Ocena 0–10 punktów uwzględniająca historię dywidend, bezpieczeństwo payout ratio, stópę, sytuację rynkową i P/E.</div>
+        <div class="div-grid" style="margin:8px 0">
+          <div class="div-field"><label>Nazwa / ticker</label><input type="text" id="altTicker" placeholder="np. PEO.WA / KO"></div>
+          <div class="div-field"><label>Sytuacja rynkowa</label><select id="altMarket"><option value="neutral">Neutralnie</option><option value="correction">Korekta</option><option value="highs">Historyczne szczyty</option></select></div>
+          <div class="div-field"><label>Lata nieprzerwanych wypłat</label><input type="number" id="altYears" value="10" step="1" min="0"></div>
+          <div class="div-field"><label>Payout ratio (%)</label><input type="number" id="altPayout" value="60" step="1" min="0" max="100"></div>
+          <div class="div-field"><label>Oczekiwana stopa dywidendy (%)</label><input type="number" id="altYield" value="4.0" step="0.1" min="0"></div>
+          <div class="div-field"><label>P/E</label><input type="number" id="altPe" value="15" step="0.1" min="0"></div>
+        </div>
+        <div style="display:flex;gap:8px;margin:10px 0">
+          <button class="btn" onclick="altCompute()">Oblicz ocenę</button>
+          <button class="btn secondary" onclick="altLoadFromCatalog()">Wczytaj z katalogu</button>
+        </div>
+        <div id="altResult" style="margin-top:10px"></div>
+        <div id="altNote" class="empty" style="margin-top:8px"></div>
+      </div>
+      <div id="divSecCharts" class="div-box" style="display:none">
+        <div class="div-title">📊 Wykresy i analityka portfela</div>
+        <div class="div-sub">Wszystkie wykresy generowane z rzeczywistych danych portfela. Brak fikcyjnych wartości.</div>
+        <div id="chartsKpi" class="div-kpi" style="margin:8px 0"></div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0">
+          <div class="chart-container.div" style="flex:1;min-width:320px"><canvas id="chartPortfolioStructure"></canvas></div>
+          <div class="chart-container.div" style="flex:1;min-width:320px"><canvas id="chartMarketShare"></canvas></div>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0">
+          <div class="chart-container.div" style="flex:1;min-width:320px"><canvas id="chartCurrency"></canvas></div>
+          <div class="chart-container.div" style="flex:1;min-width:320px"><canvas id="chartValue"></canvas></div>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin:8px 0">
+          <div class="chart-container.div" style="flex:1;min-width:320px"><canvas id="chartDividends"></canvas></div>
+          <div class="chart-container.div" style="flex:1;min-width:320px"><canvas id="chartMonthly"></canvas></div>
+        </div>
+        <div style="margin-top:10px" id="chartsNote" class="empty"></div>
       </div>
     </div>
   </div>
@@ -2350,12 +2460,15 @@ function divSetSort(field){
 }
 
 function divShowSection(section){
-  ['catalog','portfolio','engine','reports'].forEach(s=>{
+  ['catalog','portfolio','engine','reports','ranking','schedule','analysisST','analysisLT','charts'].forEach(s=>{
     const el=$('divSec'+s.charAt(0).toUpperCase()+s.slice(1));
     const btn=$('divBtn'+s.charAt(0).toUpperCase()+s.slice(1));
     if(el){ el.style.display = (s===section)?'block':'none'; }
     if(btn){ btn.className = 'btn'+((s===section)?' active-div':''); }
   });
+  if(section==='ranking'){ rankRender(); }
+  if(section==='schedule'){ schedPopulate(); scheduleCompute(); }
+  if(section==='charts'){ renderPortfolioCharts(); }
 }
 
 function divFilteredCatalog(){
@@ -2399,6 +2512,7 @@ function divOpenBuyDialog(ticker){
   const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
 
   const dlg = document.createElement('div');
+  dlg.id = 'divBuyModal';
   dlg.className = 'div-modal';
   dlg.style.display = 'flex';
   dlg.innerHTML =
@@ -2557,7 +2671,7 @@ function divExecuteBuy(ticker){
   h.currentPrice = price;
   h.purchased = true;
 
-  document.querySelector('.div-modal').remove();
+  document.getElementById('divBuyModal')?.remove();
   divRenderHoldings();
   divRenderTransactions();
   divRenderCash();
@@ -2577,6 +2691,7 @@ function divOpenSellDialog(ticker){
   const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
 
   const dlg = document.createElement('div');
+  dlg.id = 'divSellModal';
   dlg.className = 'div-modal';
   dlg.style.display = 'flex';
   dlg.innerHTML =
@@ -2684,7 +2799,7 @@ function divExecuteSell(ticker){
   h.currentPrice = price;
   if(h.shares <= 0){ h.shares = 0; h.buyPrice = 0; h.purchased = false; }
 
-  document.querySelector('.div-modal').remove();
+  document.getElementById('divSellModal')?.remove();
   divRenderHoldings();
   divRenderTransactions();
   divRenderCash();
@@ -2698,6 +2813,7 @@ function divAddCashDialog(){
   const fx = getFxRate();
 
   const dlg = document.createElement('div');
+  dlg.id = 'divCashModal';
   dlg.className = 'div-modal';
   dlg.style.display = 'flex';
   dlg.innerHTML =
@@ -2779,7 +2895,7 @@ function divExecuteAddCash(){
   window.dividendCash.available = (window.dividendCash.available||0) + converted;
   window.dividendCash.currency = portCur;
 
-  document.querySelector('.div-modal').remove();
+  document.getElementById('divCashModal')?.remove();
   divRenderHoldings();
   divRenderTransactions();
   divRenderCash();
@@ -3391,8 +3507,457 @@ function calcIkzeRefund(){
   const refund = effectiveAmount * (pit / 100);
   document.getElementById('ikzeRefundResult').value = refund.toFixed(0) + ' zł';
 }
+window.dividendRankMode = window.dividendRankMode || 'st';
+window.dividendRankMarket = window.dividendRankMarket || 'all';
+
+function rankSetMode(m){ window.dividendRankMode = m; document.getElementById('rankModeST').className = 'scen-chip'+(m==='st'?' active-div':''); document.getElementById('rankModeLT').className = 'scen-chip'+(m==='lt'?' active-div':''); }
+function rankSetMarket(m){ window.dividendRankMarket = m; ['rankMarketAll','rankMarketGPW','rankMarketUSA'].forEach(id=>{document.getElementById(id).className='scen-chip'+(id==='rankMarket'+(m==='all'?'All':m==='GPW'?'GPW':'USA'))?' active-div':''}); }
+function rankNetYield(c){ const tax = (c.currency==='USD'?0.15:0.19); return c.dividendYield*(1-tax); }
+function rankScoreST(c){
+  if(rankDataMissing(c)) return {score:null,details:'brak danych rynkowych'};
+  let score=50;
+  const ny=rankNetYield(c);
+  if(ny>=5) score+=15; else if(ny>=3) score+=8; else if(ny>=1) score+=3; else if(ny>0) score+=1;
+  const rsi=c.rsi!=null?c.rsi:50;
+  if(rsi<30) score+=10; else if(rsi<45) score+=5; else if(rsi>70) score-=8; else if(rsi>85) score-=15;
+  const days=c.daysToDividend!=null?c.daysToDividend:999;
+  if(days<=7) score+=10; else if(days<=30) score+=5; else if(days>180) score-=5;
+  const po=c.payoutRatio!=null?c.payoutRatio:100;
+  if(po>=30&&po<=70) score+=8; else if(po>100) score-=10; else if(po>80) score-=4;
+  const pe=c.pe!=null?c.pe:0;
+  if(pe>0&&pe<15) score+=5; else if(pe>30) score-=5;
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  return {score,details:null};
+}
+
+function rankVerdict(s){
+  if(s==null) return {label:'brak danych',cls:'na'};
+  if(s>=70) return {label:'rekomendacja',cls:'rec'};
+  if(s>=45) return {label:'neutralnie',cls:'neu'};
+  return {label:'wysokie ryzyko',cls:'risk'};
+}
+
+function rankScoreLT(c){
+  if(rankDataMissing(c)) return {score:null,details:'brak danych rynkowych'};
+  let score=40;
+  const y=c.consecutiveYears!=null?c.consecutiveYears:0;
+  if(y>=25) score+=20; else if(y>=10) score+=12; else if(y>=5) score+=6; else if(y>0) score+=2;
+  const po=c.payoutRatio!=null?c.payoutRatio:100;
+  if(po>=30&&po<=70) score+=12; else if(po>100) score-=12; else if(po>80) score-=5;
+  const dy=c.dividendYield!=null?c.dividendYield:0;
+  if(dy>=5) score+=10; else if(dy>=3) score+=6; else if(dy>=1) score+=2;
+  const market=c.marketSituation||'neutral';
+  if(market==='correction') score+=6; else if(market==='highs') score-=4;
+  const pe=c.pe!=null?c.pe:0;
+  if(pe>0&&pe<15) score+=6; else if(pe>30) score-=6;
+  score=Math.max(0,Math.min(100,Math.round(score)));
+  return {score,details:null};
+}
+
+function rankList(){
+  const list=[];
+  window.dividendCatalog.forEach(c=>{
+    if(window.dividendRankMarket!=='all'&&c.market!==window.dividendRankMarket) return;
+    const res = window.dividendRankMode==='st'?rankScoreST(c):rankScoreLT(c);
+    list.push({...c,score:res.score,details:res.details});
+  });
+  list.sort((a,b)=>{ if(a.score==null&&b.score==null) return 0; if(a.score==null) return 1; if(b.score==null) return 1; return b.score-a.score; });
+  return list;
+}
+
+function rankRender(){
+  const list=rankList();
+  const cont=document.getElementById('rankingCards');
+  const note=document.getElementById('rankingNote');
+  const kpi=document.getElementById('rankingKpi');
+  cont.innerHTML='';
+  if(list.length===0){ note.textContent='Brak spółek spełniających filtry.'; kpi.innerHTML=''; return; }
+  note.textContent='';
+  const topCount=list.filter(x=>x.score!=null&&x.score>=70).length;
+  const scored=list.filter(x=>x.score!=null);
+  const avg = scored.reduce((s,x)=>s+x.score,0)/scored.length||0;
+  kpi.innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Spółek: <b>'+list.length+'</b> | Wyróżnione (>=70): <b>'+topCount+'</b> | Średni wynik: <b>'+avg.toFixed(1)+'</b> | Tryb: <b>'+(window.dividendRankMode==='st'?'krótko':'długo')+'oterminowy</b> | Rynek: <b>'+window.dividendRankMarket+'</b>';
+  list.forEach((c,i)=>{
+    const vr=rankVerdict(c.score);
+    const fillCls=c.score>=70?'fill-top':(c.score>=45?'fill-neu':'fill-bad');
+    const scoreCls=c.score>=70?'score-top':(c.score>=45?'score-neu':'score-bad');
+    const topCls=c.score>=70?'top':(c.score<45?'risk':'');
+    const net = rankNetYield(c);
+    const divText = c.dividendYield!=null?c.dividendYield.toFixed(2)+'%':'brak danych';
+    const netText = net!=null?net.toFixed(2)+'%':'brak danych';
+    const po = c.payoutRatio!=null?c.payoutRatio.toFixed(0)+'%':'brak danych';
+    const pe = c.pe!=null?c.pe.toFixed(1):'brak danych';
+    const rsi = c.rsi!=null?c.rsi.toFixed(0):'brak danych';
+    const period = window.dividendRankMode==='st'?(c.daysToDividend!=null?c.daysToDividend+' dni do dyw.':'brak danych'):(c.consecutiveYears!=null?c.consecutiveYears+' lat':'brak danych');
+    const el=document.createElement('div');
+    el.className='rank-card'+(topCls?' '+topCls:'');
+    const pct = c.score==null?0:c.score;
+    el.innerHTML=`
+      <div class="rank-head"><div class="ticker">${c.ticker}</div><div class="market">${c.market}</div></div>
+      <div class="name">${c.name}</div>
+      <div class="score-wrap"><div class="score-big ${scoreCls}">${c.score==null?'—':c.score}</div><div class="score-bar"><div class="score-fill ${fillCls}" style="width:${pct}%"></div></div><div class="rating ${vr.cls}">${vr.label}</div></div>
+      <div class="rank-data"><div><b>Stopa dyw.</b> ${divText}</div><div><b>Netto</b> ${netText}</div><div><b>Payout</b> ${po}</div><div><b>C/Z</b> ${pe}</div><div><b>RSI</b> ${rsi}</div><div><b>Okres</b> ${period}</div></div>
+      <div class="rank-mini"><div class="cmp"><span class="lbl">Dyw. netto</span><span class="val ${net==null?'na':''}">${net!=null?net.toFixed(2)+'%':'—'}</span></div><div class="cmp"><span class="lbl">Odbicie</span><span class="val">${c.score!=null?(c.score>=70?'wysokie':c.score>=45?'um.'':'niskie'):'—'}</span></div></div>
+    `;
+    cont.appendChild(el);
+  });
+}
+
 document.addEventListener('DOMContentLoaded', calcIkzeRefund);
+
+window.dividendSched = window.dividendSched || [
+  {ticker:'PEO.WA',name:'Pekao',market:'GPW',currency:'PLN',price:140,divPerShare:4.50,yield:3.2,exDate:new Date(Date.now()+86400000*10).toISOString().slice(0,10),capital:5000},
+  {ticker:'PGE.WA',name:'PGE',market:'GPW',currency:'PLN',price:8.50,divPerShare:0.40,yield:4.7,exDate:new Date(Date.now()+86400000*22).toISOString().slice(0,10),capital:5000},
+  {ticker:'KO',name:'Coca-Cola',market:'USA',currency:'USD',price:60,divPerShare:1.84,yield:3.1,exDate:new Date(Date.now()+86400000*15).toISOString().slice(0,10),capital:5000}
+];
+
+function schedPopulate(){
+  const sel=document.getElementById('schedStocks');
+  sel.innerHTML='';
+  window.dividendCatalog.forEach(c=>{
+    if(c.price==null||c.price===0) return;
+    const o=document.createElement('option'); o.value=c.ticker; o.textContent=c.ticker+' — '+c.name+' ('+c.market+')'; sel.appendChild(o);
+  });
+  window.dividendSched.forEach(s=>{
+    if(!window.dividendCatalog.find(c=>c.ticker===s.ticker)){
+      const o=document.createElement('option'); o.value=s.ticker; o.textContent=s.ticker+' — '+s.name+' ('+s.market+')'; sel.appendChild(o);
+    }
+  });
+}
+
+function schedAddManual(){
+  const t=prompt('Ticker:'); if(!t) return;
+  const n=prompt('Nazwa:'); if(!n) return;
+  const pr=parseFloat(prompt('Cena:'))||0;
+  const dv=parseFloat(prompt('Dywidenda na akcję:'))||0;
+  const yld=parseFloat(prompt('Stopa dywidendy (%):'))||0;
+  const ex=prompt('Data odcięcia (YYYY-MM-DD):');
+  const cap=parseFloat(prompt('Kapitał (PLN):'))||0;
+  const mkt=prompt('Rynek (GPW/USA):')||'GPW';
+  const cur=prompt('Waluta (PLN/USD):')||'PLN';
+  window.dividendSched.push({ticker:t,name:n,market:mkt,currency:cur,price:pr,divPerShare:dv,yield:yld,exDate:ex,capital:cap});
+  schedPopulate(); scheduleCompute();
+}
+
+function schedEditSelected(){
+  const sel=document.getElementById('schedStocks');
+  const t=sel.value; if(!t){alert('Zaznacz spółkę.');return;}
+  const s=window.dividendSched.find(x=>x.ticker===t); if(!s){alert('Spółka nie znaleziona.');return;}
+  s.name=prompt('Nazwa:',s.name)||s.name;
+  s.price=parseFloat(prompt('Cena:',s.price))||s.price;
+  s.divPerShare=parseFloat(prompt('Dywidenda/akcja:',s.divPerShare))||s.divPerShare;
+  s.yield=parseFloat(prompt('Stopa dyw. (%):',s.yield))||s.yield;
+  s.exDate=prompt('Data odcięcia:',s.exDate)||s.exDate;
+  s.capital=parseFloat(prompt('Kapitał:',s.capital))||s.capital;
+  scheduleCompute();
+}
+
+function schedDeleteSelected(){
+  const sel=document.getElementById('schedStocks');
+  const t=sel.value; if(!t){alert('Zaznacz spółkę.');return;}
+  if(!confirm('Usunąć '+t+' z harmonogramu?'))return;
+  window.dividendSched=window.dividendSched.filter(x=>x.ticker!==t);
+  schedPopulate(); scheduleCompute();
+}
+
+function schedResetDefault(){
+  if(!confirm('Przywrócić domyślny zestaw spółek harmonogramu?'))return;
+  window.dividendSched=[
+    {ticker:'PEO.WA',name:'Pekao',market:'GPW',currency:'PLN',price:140,divPerShare:4.50,yield:3.2,exDate:new Date(Date.now()+86400000*10).toISOString().slice(0,10),capital:5000},
+    {ticker:'PGE.WA',name:'PGE',market:'GPW',currency:'PLN',price:8.50,divPerShare:0.40,yield:4.7,exDate:new Date(Date.now()+86400000*22).toISOString().slice(0,10),capital:5000},
+    {ticker:'KO',name:'Coca-Cola',market:'USA',currency:'USD',price:60,divPerShare:1.84,yield:3.1,exDate:new Date(Date.now()+86400000*15).toISOString().slice(0,10),capital:5000}
+  ];
+  schedPopulate(); scheduleCompute();
+}
+
+function schedClearAll(){
+  if(!confirm('Wyczyścić cały harmonogram?'))return;
+  window.dividendSched=[];
+  schedPopulate(); scheduleCompute();
+}
+
+function addSessionDays(dateStr,days){
+  const d=new Date(dateStr+'T12:00:00');
+  let added=0;
+  while(added<days){ d.setDate(d.getDate()+1); if(d.getDay()!==0&&d.getDay()!==6) added++; }
+  return d.toISOString().slice(0,10);
+}
+
+function scheduleCompute(){
+  const capital=parseFloat(document.getElementById('schedCapital').value)||0;
+  const minYield=parseFloat(document.getElementById('schedMinYield').value)||0;
+  const before=parseInt(document.getElementById('schedBefore').value)||0;
+  const after=parseInt(document.getElementById('schedAfter').value)||0;
+  const mode=document.getElementById('schedMode').value;
+  const fractional=document.getElementById('schedFractional').value==='1';
+  const taxType=document.getElementById('schedTax').value;
+  const sel=document.getElementById('schedStocks');
+  const body=document.getElementById('schedBody');
+  const kpi=document.getElementById('schedKpi');
+  const note=document.getElementById('schedNote');
+  const info=document.getElementById('schedInfo');
+  body.innerHTML='';
+  const chosen=Array.from(sel.selectedOptions).map(o=>o.value);
+  let items=window.dividendSched;
+  if(chosen.length>0) items=items.filter(x=>chosen.includes(x.ticker));
+  items=items.filter(x=>x.yield>=minYield);
+  info.textContent='W harmonogramie: '+items.length+' spółek po filtrach';
+  let totalNet=0,played=0,maxCapital=0,maxConcurrent=0;
+  const timeline=[];
+  items.forEach(it=>{
+    const cat=window.dividendCatalog.find(c=>c.ticker===it.ticker);
+    const price = cat && cat.price!=null ? cat.price : it.price;
+    const div = cat && cat.divPerShare!=null ? cat.divPerShare : it.divPerShare;
+    const yld = cat && cat.dividendYield!=null ? cat.dividendYield : it.yield;
+    const buyDate=addSessionDays(it.exDate,-before);
+    const sellDate=addSessionDays(it.exDate,after);
+    let shares=0,used=0,skip='';
+    if(price<=0){skip='brak ceny';}
+    else{
+      const cap = mode==='unlimited'?it.capital:capital;
+      if(fractional){shares=cap/price;} else {shares=Math.floor(cap/price);}
+      used=shares*price;
+      if(used<=0) skip='za mało kapitału';
+    }
+    let gross=shares*div;
+    let taxRate=taxType==='standard'?0.19:(taxType==='wht'?0.15:0);
+    let net=gross*(1-taxRate);
+    let profit=net-used;
+    if(skip!==''){shares=0;used=0;gross=0;net=0;profit=0;}
+    else{played++;totalNet+=profit;}
+    timeline.push({ticker:it.ticker,name:it.name,market:it.market||(cat?cat.market:'?'),price,div,yield:yld,buyDate,exDate:it.exDate,sellDate,shares,used,gross,net,profit,skip,capital:it.capital});
+    maxCapital=Math.max(maxCapital,used);
+  });
+  const events=[];
+  timeline.forEach(t=>{events.push({d:t.buyDate,type:'b'});events.push({d:t.sellDate,type:'s'});});
+  events.sort();
+  let cur=0,mx=0;
+  events.forEach(e=>{ if(e.type==='b'){cur++;mx=Math.max(mx,cur);} else {cur=Math.max(0,cur-1);} });
+  maxConcurrent=mx;
+  let rows='';
+  timeline.forEach(t=>{
+    const flagCls=t.skip?'sched-flag-skip':'sched-flag-ok';
+    const flag=t.skip?'POMINIĘTE':'OK';
+    rows+=`<tr><td class="${flagCls}">${flag}</td><td><b>${t.ticker}</b><br>${t.name}</td><td>${t.market}</td><td>${t.price.toFixed(2)}</td><td>${t.div.toFixed(2)}</td><td>${t.yield.toFixed(2)}%</td><td>${t.buyDate}</td><td>${t.exDate}</td><td>${t.sellDate}</td><td>${t.shares.toFixed(4)}</td><td>${t.used.toFixed(2)} zł</td><td>${t.gross.toFixed(2)}</td><td>${t.net.toFixed(2)}</td><td>${t.skip||'-'}</td></tr>`;
+  });
+  body.innerHTML=rows||'<tr><td colspan="15">Brak pozycji w harmonogramie.</td></tr>';
+  const roi = totalNet/(maxCapital||1)*100;
+  kpi.innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Przewidywany zysk netto: <b>'+totalNet.toFixed(2)+' zł</b> | Rozegranych: <b>'+played+'</b> | Max kapitał: <b>'+maxCapital.toFixed(2)+' zł</b> | Max równoległych: <b>'+maxConcurrent+'</b> | ROI: <b>'+roi.toFixed(2)+'%</b> | Średni zysk/trans.: <b>'+(played? (totalNet/played).toFixed(2):0)+' zł</b>';
+  note.textContent='';
+}
+
+function astLoadFromCatalog(){
+  const t=document.getElementById('astTicker').value;
+  const c=window.dividendCatalog.find(x=>x.ticker===t);
+  if(!c){alert('Spółka nie znaleziona w katalogu.');return;}
+  document.getElementById('astPrice').value=c.price||0;
+  document.getElementById('astDiv').value=c.divPerShare!=null?c.divPerShare:(c.dividendYield?c.price*c.dividendYield/100:0);
+  document.getElementById('astExDate').value=c.exDate||'';
+  document.getElementById('astRsi').value=c.rsi!=null?c.rsi:50;
+  document.getElementById('astAccount').value='standard';
+}
+
+function astCompute(){
+  const ticker=document.getElementById('astTicker').value;
+  const capital=parseFloat(document.getElementById('astCapital').value)||0;
+  const price=parseFloat(document.getElementById('astPrice').value)||0;
+  const exDate=document.getElementById('astExDate').value;
+  const div=parseFloat(document.getElementById('astDiv').value)||0;
+  const ema=document.getElementById('astEma').value;
+  const rsi=parseFloat(document.getElementById('astRsi').value)||50;
+  const account=document.getElementById('astAccount').value;
+  const today=new Date();
+  const ex=new Date(exDate+'T12:00:00');
+  let daysToBuy=Math.ceil((ex-today)/86400000)-1;
+  if(daysToBuy<0) daysToBuy=0;
+  const yieldPct = price>0?(div/price*100):0;
+  const gross=capital/price*div;
+  const taxRate = account==='ike'?0:0.19;
+  const net=gross*(1-taxRate);
+  let status='',trend='',rsiRisk='';
+  if(daysToBuy<=0){status='po terminie';}
+  else if(daysToBuy<=5){status='okno zakupowe';}
+  else if(daysToBuy<=15){status='ostrożnie';}
+  else {status='za wcześnie';}
+  if(ema==='above'){trend='trend wzrostowy (powyżej EMA 200) — korzystny';}
+  else {trend='trend spadkowy (poniżej EMA 200) — ryzyko';}
+  if(rsi<30){rsiRisk='RSI wykupiony — dobry moment wejścia';}
+  else if(rsi<70){rsiRisk='RSI neutralny';}
+  else {rsiRisk='RSI powyżej 70 — ryzyko przeceny';}
+  const result=document.getElementById('astResult');
+  result.innerHTML=`
+    <div class="ast-box">
+      <div><b>Ticker:</b> ${ticker} | <b>Kapitał:</b> ${capital.toFixed(2)} zł</div>
+      <div><b>Dni do ostatniego dnia zakupu:</b> <span style="font-weight:700">${daysToBuy}</span></div>
+      <div><b>Stopa dywidendy:</b> ${yieldPct.toFixed(2)}%</div>
+      <div><b>Dywidenda brutto:</b> ${gross.toFixed(2)} zł</div>
+      <div><b>Dywidenda netto (${account==='ike'?'IKE/IKZE':'19% podatek'}):</b> ${net.toFixed(2)} zł</div>
+      <div><b>Status:</b> <span style="font-weight:700">${status}</span></div>
+      <div><b>Trend:</b> ${trend}</div>
+      <div><b>RSI ryzyko:</b> ${rsiRisk}</div>
+      <div><b>Szacowany wynik netto:</b> <span class="${net>=0?'ast-good':'ast-bad'}">${net>=0?'+':''}${net.toFixed(2)} zł</span></div>
+      <div style="font-size:.72rem;color:var(--muted);margin-top:6px">⚠️ Wynik to szacunek modelu, nie gwarancja zysku. Cena może spaść poniżej ceny zakupu, co zniweluje zysk z dywidendy.</div>
+    </div>`;
+  document.getElementById('astNote').textContent='';
+}
+
+function altLoadFromCatalog(){
+  const t=document.getElementById('altTicker').value;
+  const c=window.dividendCatalog.find(x=>x.ticker===t);
+  if(!c){alert('Spółka nie znaleziona w katalogu.');return;}
+  document.getElementById('altYears').value=c.consecutiveYears!=null?c.consecutiveYears:0;
+  document.getElementById('altPayout').value=c.payoutRatio!=null?c.payoutRatio:60;
+  document.getElementById('altYield').value=c.dividendYield!=null?c.dividendYield:4;
+  document.getElementById('altPe').value=c.pe!=null?c.pe:15;
+  document.getElementById('altMarket').value='neutral';
+}
+
+function altCompute(){
+  const ticker=document.getElementById('altTicker').value;
+  const market=document.getElementById('altMarket').value;
+  const years=parseInt(document.getElementById('altYears').value)||0;
+  const payout=parseFloat(document.getElementById('altPayout').value)||0;
+  const yieldPct=parseFloat(document.getElementById('altYield').value)||0;
+  const pe=parseFloat(document.getElementById('altPe').value)||0;
+  let score=4;
+  if(years>=25) score+=2; else if(years>=10) score+=1.5; else if(years>=5) score+=1; else if(years>0) score+=0.5;
+  if(payout>=30&&payout<=70) score+=2; else if(payout>100) score-=1.5; else if(payout>80) score-=0.5;
+  if(yieldPct>=5) score+=1.5; else if(yieldPct>=3) score+=1; else if(yieldPct>=1) score+=0.5;
+  if(market==='correction') score+=1; else if(market==='highs') score-=0.5;
+  if(pe>0&&pe<15) score+=1; else if(pe>30) score-=0.5;
+  score=Math.max(0,Math.min(10,Math.round(score*10)/10));
+  let verdict='',rec='',why='';
+  if(score>=8){verdict='Bardzo wysoka jakość';rec='Rozważyć do portfela długoterminowego';why='Silna historia, bezpieczny payout, atrakcyjna stopa.';}
+  else if(score>=6){verdict='Wysoka jakość';rec='Dodatnia, z zastrzeżeniami';why='Dobre fundamenty, niektóre parametry mogą wymagać uwagi.';}
+  else if(score>=4){verdict='Średnia jakość';rec='Neutralnie — obserwować';why='Mieszane sygnały, ryzyko umiarkowane.';}
+  else {verdict='Niska jakość';rec='Odradzić';why='Słaba historia, wysokie ryzyko lub nieatrakcyjne parametry.';}
+  const result=document.getElementById('altResult');
+  result.innerHTML=`
+    <div class="ast-box">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div class="alt-score">${score}</div><div class="alt-verdict">${verdict}</div></div>
+      <div><b>Rekomendacja:</b> ${rec}</div>
+      <div><b>Uzasadnienie:</b> ${why}</div>
+      <div style="font-size:.72rem;color:var(--muted);margin-top:6px"><b>Parametry:</b> rynkowa: ${market} | lata wypłat: ${years} | payout: ${payout}% | stopa: ${yieldPct}% | P/E: ${pe||'brak danych'}</div>
+      <div style="font-size:.72rem;color:var(--muted)">Ocena w skali 0–10. Wynik to szacunek modelu, nie rekomendacja inwestycyjna.</div>
+    </div>`;
+  document.getElementById('altNote').textContent='';
+}
+
+window.divChartObjs = window.divChartObjs || {};
+function divDestroyChart2(id){ if(window.divChartObjs[id]){ window.divChartObjs[id].destroy(); window.divChartObjs[id]=null; } }
+function divPriceInPortCur(h, portCur){
+  const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
+  const quote = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const cur = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+  const fx = getFxRate();
+  if(cur === portCur) return quote;
+  if(cur==='USD' && portCur==='PLN') return quote * fx;
+  if(cur==='PLN' && portCur==='USD') return quote / fx;
+  return quote;
+}
+
+function renderPortfolioCharts(){
+  const holdings = window.dividendHoldings||[];
+  if(holdings.length===0){
+    document.getElementById('chartsNote').textContent='Brak pozycji w portfelu — wykresy niedostępne.';
+    return;
+  }
+  document.getElementById('chartsNote').textContent='';
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const fx = getFxRate();
+
+  // Structure by ticker
+  const labels=[], values=[];
+  holdings.forEach(h=>{ labels.push(h.ticker); values.push(divPriceInPortCur(h, portCur)*(h.shares||0)); });
+  divDestroyChart2('chartPortfolioStructure');
+  const ctx1=document.getElementById('chartPortfolioStructure').getContext('2d');
+  window.divChartObjs.chartPortfolioStructure=new Chart(ctx1,{type:'doughnut',data:{labels,labels,datasets:[{label:'Wartość rynkowa',data:values,backgroundColor:['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6','#f97316','#6366f1','#a855f7']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Struktura portfela według spółek',color:'#f8fafc',font:{size:14}},legend:{labels:{color:'#cbd5e1',font:{size:11}}}}}});
+
+  // Market share GPW vs USA
+  let gpw=0,usa=0;
+  holdings.forEach(h=>{ const v=divPriceInPortCur(h, portCur)*(h.shares||0); if(h.currency==='PLN') gpw+=v; else usa+=v; });
+  divDestroyChart2('chartMarketShare');
+  const ctx2=document.getElementById('chartMarketShare').getContext('2d');
+  window.divChartObjs.chartMarketShare=new Chart(ctx2,{type:'pie',data:{labels:['GPW (PLN)','USA (USD)'],datasets:[{data:[gpw,usa],backgroundColor:['#10b981','#3b82f6']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Udział GPW vs USA',color:'#f8fafc',font:{size:14}},legend:{labels:{color:'#cbd5e1',font:{size:11}}}}}});
+
+  // Currency structure
+  let pln=0,usd=0;
+  holdings.forEach(h=>{ const v=divPriceInPortCur(h, portCur)*(h.shares||0); if(h.currency==='PLN') pln+=v; else usd+=v; });
+  divDestroyChart2('chartCurrency');
+  const ctx3=document.getElementById('chartCurrency').getContext('2d');
+  window.divChartObjs.chartCurrency=new Chart(ctx3,{type:'bar',data:{labels:['PLN','USD'],datasets:[{label:'Wartość',data:[pln,usd],backgroundColor:['#10b981','#3b82f6']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Struktura walutowa',color:'#f8fafc',font:{size:14}},legend:{display:false}},scales:{y:{ticks:{color:'#cbd5e1'}}}}});
+
+  // Value vs invested
+  let invested=0,marketVal=0;
+  holdings.forEach(h=>{ invested+=(h.buyPrice||0)*(h.shares||0); marketVal+=divPriceInPortCur(h, portCur)*(h.shares||0); });
+  divDestroyChart2('chartValue');
+  const ctx4=document.getElementById('chartValue').getContext('2d');
+  window.divChartObjs.chartValue=new Chart(ctx4,{type:'bar',data:{labels:['Wpłacony kapitał','Wartość rynkowa'],datasets:[{data:[invested,marketVal],backgroundColor:['#94a3b8','#34d399']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Kapitał vs wartość rynkowa',color:'#f8fafc',font:{size:14}},legend:{display:false}},scales:{y:{ticks:{color:'#cbd5e1'}}}}});
+
+  // Dividends
+  let divGross=0,divNet=0;
+  const taxRate = $('divTaxRate') ? parseFloat($('divTaxRate').value)/100 : 0.19;
+  holdings.forEach(h=>{ const d=(h.lastDividend||0)*(h.shares||0); divGross+=d; divNet+=d*(1-taxRate); });
+  divDestroyChart2('chartDividends');
+  const ctx5=document.getElementById('chartDividends').getContext('2d');
+  window.divChartObjs.chartDividends=new Chart(ctx5,{type:'bar',data:{labels:['Dywidenda brutto','Dywidenda netto'],datasets:[{data:[divGross,divNet],backgroundColor:['#f59e0b','#10b981']}]},options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Oczekiwane dywidendy (roczne)',color:'#f8fafc',font:{size:14}},legend:{display:false}},scales:{y:{ticks:{color:'#cbd5e1'}}}}});
+
+  // Monthly dividend schedule
+  const monthly=[0,0,0,0,0,0,0,0,0,0,0,0];
+  holdings.forEach(h=>{
+    if(h.dividendHistory&&h.dividendHistory.length){
+      h.dividendHistory.forEach(ev=>{ const m=new Date(ev).getMonth(); if(m>=0&&m<12) monthly[m]+=((h.lastDividend||0)*(h.shares||0))/h.dividendHistory.length; });
+    }
+  });
+  const monthNames=['Sty','Lut','Mar','Kwi','Maj','Cze','Lip','Sie','Wrz','Paź','Lis','Gru'];
+  divDestroyChart2('chartMonthly');
+  const ctx6=document.getElementById('chartMonthly').getContext('2d');
+  window.divChartObjs.chartMonthly=new Chart(ctx6,{type:'bar',data:{labels:monthNames,datasets:[{label:'Dywidenda miesięczna',data:monthly,backgroundColor:'#3b82f6'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{title:{display:true,text:'Miesięczny harmonogram wypłat',color:'#f8fafc',font:{size:14}},legend:{display:false}},scales:{y:{ticks:{color:'#cbd5e1'}}}}});
+
+  const totalDiv = divGross+divNet;
+  const portfolioValue = holdings.reduce((s,h)=>s+(divPriceInPortCur(h, portCur)*(h.shares||0)),0)+ (window.dividendCash.available||0);
+  const portfolioYield = portfolioValue>0?(divGross/portfolioValue*100):0;
+  const investedTotal = invested;
+  document.getElementById('chartsKpi').innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Wartość portfela: <b>'+portfolioValue.toFixed(2)+' '+portCur+'</b> | Wpłacony kapitał: <b>'+investedTotal.toFixed(2)+' '+portCur+'</b> | Zysk/strata: <b>'+((marketVal-invested)>=0?'+':'')+(marketVal-invested).toFixed(2)+' '+portCur+'</b> | Dyw. brutto: <b>'+divGross.toFixed(2)+'</b> | Dyw. netto: <b>'+divNet.toFixed(2)+'</b> | Stopa dyw. portfela: <b>'+portfolioYield.toFixed(2)+'%</b>';
+}
 </script>
+<style>
+/* ===== NOWE SEKCJE: PORTFEL DYWIDENDOWY (rozszerzenie) ===== */
+.rank-card{background:var(--card);border:1px solid var(--border);border-radius:11px;padding:13px 14px;display:flex;flex-direction:column;gap:9px;transition:.2s}
+.rank-card:hover{border-color:#3b82f6}
+.rank-card.top{border-color:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.18)}
+.rank-card.risk{border-color:var(--red)}
+.rank-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.rank-card .ticker{font-weight:800;font-size:1.05rem;color:#fff;letter-spacing:.3px}
+.rank-card .market{font-size:.66rem;color:var(--muted);text-transform:uppercase;background:rgba(255,255,255,.06);padding:1px 7px;border-radius:4px}
+.rank-card .name{font-weight:700;color:#fff;font-size:.94rem}
+.rank-card .rating{font-size:.68rem;font-weight:800;padding:2px 8px;border-radius:9px;text-transform:uppercase;letter-spacing:.4px}
+.rank-rec{background:rgba(16,185,129,.18);color:#34d399;border:1px solid #10b981}
+.rank-neu{background:rgba(245,158,11,.18);color:#fbbf24;border:1px solid #f59e0b}
+.rank-risk{background:rgba(239,68,68,.18);color:#f87171;border:1px solid #ef4444}
+.score-wrap{display:flex;align-items:center;gap:11px}
+.score-big{font-size:1.7rem;font-weight:900;line-height:1}
+.score-top{color:#34d399}.score-neu{color:#fbbf24}.score-bad{color:#f87171}
+.score-bar{flex:1;height:11px;background:rgba(255,255,255,.09);border-radius:7px;overflow:hidden;border:1px solid rgba(255,255,255,.06)}
+.score-fill{height:100%;border-radius:7px;width:0%;transition:.6s ease}
+.fill-top{background:#10b981}.fill-neu{background:#f59e0b}.fill-bad{background:#ef4444}
+.rank-data{font-size:.71rem;color:var(--muted);display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:2px}
+.rank-data b{color:#fff;font-size:.74rem}
+.rank-data .na{color:var(--muted);font-weight:600}
+.rank-mini{display:flex;gap:8px;margin-top:6px}
+.rank-mini .cmp{flex:1;background:#0b1120;border:1px solid var(--border);border-radius:7px;padding:6px 8px;text-align:center}
+.rank-mini .cmp .lbl{font-size:.62rem;color:var(--muted);display:block;margin-bottom:2px}
+.rank-mini .cmp .val{font-size:.78rem;font-weight:800;color:#fff}
+.rank-mini .cmp .val.na{color:var(--muted)}
+.sched-flag-ok{color:#34d399;font-weight:700;font-size:.7rem}
+.sched-flag-skip{color:#f87171;font-weight:700;font-size:.7rem}
+.ast-box,.alt-box{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px;margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.ast-box .big{font-size:1.5rem;font-weight:900}
+.ast-good{color:#34d399}.ast-warn{color:#f59e0b}.ast-bad{color:#f87171}
+.alt-score{font-size:2.4rem;font-weight:900}
+.alt-verdict{font-size:1rem;font-weight:800}
+.table-box td.sched-flag-ok,.table-box td.sched-flag-skip{white-space:nowrap}
+</style>
 </body>
 </html>
 
