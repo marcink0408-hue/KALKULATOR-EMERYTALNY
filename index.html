@@ -284,20 +284,23 @@ window.divModalSort = { field:'name', dir:'asc' };
 function divOpenAddStock(){
   window.divModalSelected = new Set();
   window.divModalSort = { field:'name', dir:'asc' };
-  const el=$('divModalSortInfo');
+  const el=document.getElementById('divModalSortInfo');
   if(el) el.textContent='Sortuj alfabetycznie (rosnąco)';
-  $('divModalSearch').value='';
-  $('divModalMarket').value='all';
+  const elSearch=document.getElementById('divModalSearch');
+  if(elSearch) elSearch.value='';
+  const elMarket=document.getElementById('divModalMarket');
+  if(elMarket) elMarket.value='all';
   divRenderModalCatalog();
-  const m=$('divStockModal');
+  const m=document.getElementById('divStockModal');
   if(m) m.style.display='flex';
 }
 
 function divCloseStockModal(){
-  const m=$('divStockModal');
+  const m=document.getElementById('divStockModal');
   if(m) m.style.display='none';
   window.divModalSelected = new Set();
-  $('divModalDupInfo').textContent='';
+  const elDup=document.getElementById('divModalDupInfo');
+  if(elDup) elDup.textContent='';
 }
 
 function divSetModalSort(field){
@@ -307,15 +310,17 @@ function divSetModalSort(field){
     window.divModalSort.field=field;
     window.divModalSort.dir='asc';
   }
-  const el=$('divModalSortInfo');
+  const el=document.getElementById('divModalSortInfo');
   const dirText = window.divModalSort.dir==='asc'?'rosnąco':'malejąco';
   if(el) el.textContent='Sortuj po: '+field+' ('+dirText+')';
   divRenderModalCatalog();
 }
 
 function divFilteredModalCatalog(){
-  const m=$('divModalMarket').value;
-  const q=$('divModalSearch').value.toLowerCase();
+  const mEl=document.getElementById('divModalMarket');
+  const qEl=document.getElementById('divModalSearch');
+  const m = mEl ? mEl.value : 'all';
+  const q = qEl ? qEl.value.toLowerCase() : '';
   return window.dividendCatalog.filter(c=>{
     if(m!=='all' && c.market!==m) return false;
     if(q && ![c.name,c.ticker,c.sector].join(' ').toLowerCase().includes(q)) return false;
@@ -332,12 +337,13 @@ function divRenderModalCatalog(){
     if(av>bv) return window.divModalSort.dir==='asc'?1:-1;
     return 0;
   });
-  const body=$('divModalCatalogBody');
-  const empty=$('divModalCatalogEmpty');
-  const count=$('divModalSelectedCount');
+  const body=document.getElementById('divModalCatalogBody');
+  const empty=document.getElementById('divModalCatalogEmpty');
+  const count=document.getElementById('divModalSelectedCount');
   body.innerHTML='';
   if(rows.length===0){ if(empty) empty.style.display='block'; if(count) count.textContent='Zaznaczone: 0'; return; }
   if(empty) empty.style.display='none';
+  if(!body) return;
   rows.forEach(c=>{
     const already = window.dividendHoldings.some(h=>h.ticker===c.ticker);
     const isSelected = window.divModalSelected.has(c.ticker);
@@ -386,13 +392,15 @@ function divModalSelectAll(){
     if(!already){ window.divModalSelected.add(c.ticker); added++; }
   });
   const dup = rows.length - added;
-  $('divModalDupInfo').textContent = dup > 0 ? (dup+' spółek już w portfelu (pominięte)') : '';
+  const elDup=document.getElementById('divModalDupInfo');
+  if(elDup) elDup.textContent = dup > 0 ? (dup+' spółek już w portfelu (pominięte)') : '';
   divRenderModalCatalog();
 }
 
 function divModalSelectNone(){
   window.divModalSelected = new Set();
-  $('divModalDupInfo').textContent='';
+  const elDup=document.getElementById('divModalDupInfo');
+  if(elDup) elDup.textContent='';
   divRenderModalCatalog();
 }
 
