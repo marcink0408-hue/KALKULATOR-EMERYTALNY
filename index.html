@@ -781,6 +781,14 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
 
 /* ===== MODAL WYBORU SPÓŁEK – PEŁNOEKRANOWY ===== */
 .div-modal{position:fixed;inset:0;z-index:2000;display:none;}
+
+/* Overlay (przyciemnienie tła) dla dynamicznych modali (zakup, sprzedaż, zasilenie) */
+.div-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2001;backdrop-filter:blur(4px);}
+
+/* Okno dialogowe dla dynamicznych modali */
+.div-modal-content{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2002;background:var(--bg);border:1px solid var(--border);box-shadow:0 0 40px rgba(0,0,0,0.6);max-width:92vw;max-height:92vh;overflow:auto;display:flex;flex-direction:column;}
+
+.div-modal-content-fullscreen{position:fixed;inset:0;z-index:2002;background:var(--bg);display:flex;flex-direction:column;border:1px solid var(--border);box-shadow:0 0 40px rgba(0,0,0,0.6);}
 .div-modal-overlay-fullscreen{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:2001;backdrop-filter:blur(4px);}
 .div-modal-content-fullscreen{position:fixed;inset:0;z-index:2002;background:var(--bg);display:flex;flex-direction:column;border:1px solid var(--border);box-shadow:0 0 40px rgba(0,0,0,0.6);}
 .div-modal-header-fullscreen{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border);background:rgba(21,31,50,0.95);flex-shrink:0;}
@@ -2395,6 +2403,7 @@ function divOpenBuyDialog(ticker){
   dlg.className = 'div-modal';
   dlg.style.display = 'flex';
   dlg.innerHTML =
+    '<div class="div-modal-overlay"></div>' +
     '<div class="div-modal-content" style="max-width:460px;padding:16px">'+
     '<div class="div-title">Zakup akcji — '+h.name+'</div>'+
     '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
@@ -2572,6 +2581,7 @@ function divOpenSellDialog(ticker){
   dlg.className = 'div-modal';
   dlg.style.display = 'flex';
   dlg.innerHTML =
+    '<div class="div-modal-overlay"></div>' +
     '<div class="div-modal-content" style="max-width:460px;padding:16px">'+
     '<div class="div-title">Sprzedaż akcji — '+h.name+'</div>'+
     '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
@@ -2692,6 +2702,7 @@ function divAddCashDialog(){
   dlg.className = 'div-modal';
   dlg.style.display = 'flex';
   dlg.innerHTML =
+    '<div class="div-modal-overlay"></div>' +
     '<div class="div-modal-content" style="max-width:420px;padding:16px">'+
     '<div class="div-title">Zasilenie portfela — gotówka</div>'+
     '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
@@ -3385,6 +3396,7 @@ document.addEventListener('DOMContentLoaded', calcIkzeRefund);
 </script>
 </body>
 </html>
+
 
 
 
