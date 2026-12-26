@@ -1371,15 +1371,15 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <button class="btn" onclick="divShowSection('catalog')" id="divBtnCatalog">📋 Katalog spółek</button>
         <button class="btn" onclick="divShowSection('portfolio')" id="divBtnPortfolio">📂 Mój portfel</button>
         <button class="btn" onclick="divShowSection('engine')" id="divBtnEngine">⚙️ Parametry i scenariusze</button>
-        <button class="btn" onclick="divShowSection('reports')" id="divBtnReports">📈 Wykresy i raport</button>
-        <button class="btn" onclick="divShowSection('ranking')" id="divBtnRanking">🏆 Ranking dywidendowy</button>
-        <button class="btn" onclick="divShowSection('schedule')" id="divBtnSchedule">📅 Harmonogram dywidend</button>
-        <button class="btn" onclick="divShowSection('analysisST')" id="divBtnAnalysisST">🔬 Analiza krótka</button>
-        <button class="btn" onclick="divShowSection('analysisLT')" id="divBtnAnalysisLT">🎯 Analiza długa</button>
-        <button class="btn" onclick="divShowSection('charts')" id="divBtnCharts">📊 Wykresy portfela</button>
+        <button class="btn" onclick="divShowSection('reports')" id="divBtnReports" style="display:none">📈 Wykresy i raport</button>
+        <button class="btn" onclick="divShowSection('ranking')" id="divBtnRanking" style="display:none">🏆 Ranking dywidendowy</button>
+        <button class="btn" onclick="divShowSection('schedule')" id="divBtnSchedule" style="display:none">📅 Harmonogram dywidend</button>
+        <button class="btn" onclick="divShowSection('analysisST')" id="divBtnAnalysisST" style="display:none">🔬 Analiza krótka</button>
+        <button class="btn" onclick="divShowSection('analysisLT')" id="divBtnAnalysisLT" style="display:none">🎯 Analiza długa</button>
+        <button class="btn" onclick="divShowSection('charts')" id="divBtnCharts" style="display:none">📊 Wykresy portfela</button>
       </div>
 
-      <div id="divSecCatalog" class="div-box">
+      <div id="divSecCatalog" class="div-box" style="display:none">
         <div class="div-title">Katalog spółek dywidendowych <span style="font-weight:400;font-size:.72rem;color:var(--muted)">źródło: strefainwestorow.pl, relacje inwestorskie, Yahoo Finance</span></div>
         <div class="div-grid">
           <div class="div-field">
@@ -1416,7 +1416,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <div id="divCatalogEmpty" class="empty" style="display:none">Brak spółek spełniających filtry.</div>
       </div>
 
-      <div id="divSecPortfolio" class="div-box" style="display:none">
+      <div id="divSecPortfolio" class="div-box">
         <div class="div-title">Mój portfel dywidendowy</div>
         <div class="div-grid">
           <div class="div-field">
@@ -1472,6 +1472,17 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div class="div-field"><label>Gotówka wykorzystana</label><span id="divCashUsed" style="color:var(--text);font-weight:600">0,00 zł</span></div>
           <div class="div-field"><label>Łączny kapitał</label><span id="divCashTotal" style="color:var(--text);font-weight:600">0,00 zł</span></div>
         </div>
+
+        <!-- KALENDARZ DYWIDEND – nadchodzące terminy zakupu -->
+        <div id="divSecCalendar" class="div-box" style="margin:8px 0">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <div class="div-title">📅 Nadchodzące terminy zakupu z prawem do dywidendy</div>
+            <button class="btn-small" onclick="divRefreshCalendar()">Odśwież</button>
+          </div>
+          <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z Firebase…</div>
+          <div id="divCalendarList" style="font-size:.72rem"></div>
+        </div>
+
         <div class="table-box" style="max-height:340px">
           <table class="div-table">
             <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Udział %</th><th>Dyw. roczna (brutto)</th><th>YoC %</th><th></th></tr></thead>
@@ -1742,6 +1753,7 @@ function switchTab(tab, btn){
   btn.classList.add('active');
   if(tab==='compare'){ refreshCompareList(); }
   if(tab==='profiles'){ refreshSavedList(); }
+  if(tab==='dividends'){ divInitCalendar(); }
 }
 
 function toggleCard(id){
@@ -2402,6 +2414,70 @@ window.dividendHoldings = window.dividendHoldings || [];
 window.dividendCash = window.dividendCash || { available: 0, used: 0, currency: 'PLN' };
 window.dividendFxRate = window.dividendFxRate || 4.00;
 window.dividendSort = { field:'dividendYield', dir:'desc' };
+
+// ===== CENTRALNA KONFIGURACJA WIDOCZNOŚCI ZAKŁADEK =====
+// Zmień na true, aby przywrócić widoczność danej zakładki w przyszłości.
+window.DIV_TAB_VISIBILITY = {
+  catalog: true,      // 📋 Katalog spółek
+  portfolio: true,    // 📂 Mój portfel (domyślny ekran główny)
+  engine: true,       // ⚙️ Parametry i scenariusze
+  reports: false,     // 📈 Wykresy i raport – ukryte
+  ranking: false,     // 🏆 Ranking dywidendowy – ukryte
+  schedule: false,    // 📅 Harmonogram dywidend – ukryte
+  analysisST: false,  // 🔬 Analiza krótka – ukryte
+  analysisLT: false,  // 🎯 Analiza długa – ukryte
+  charts: false       // 📊 Wykresy portfela – ukryte
+};
+
+// ===== DOMYŚLA GOTÓWKA 5000 ZŁ – inicjalizacja tylko raz =====
+const DIV_PORTFOLIO_INIT_KEY = 'divPortfolioInitialized';
+const DIV_DEFAULT_DEPOSIT = 5000;
+
+function divEnsureInitialDeposit() {
+  try {
+    const alreadyInitialized = localStorage.getItem(DIV_PORTFOLIO_INIT_KEY);
+    const hasTransactions = window.dividendTransactions && window.dividendTransactions.length > 0;
+    const hasCash = (window.dividendCash.available || 0) > 0;
+
+    // Jeśli już zainicjalizowano lub są transakcje lub jest już gotówka – nie rób nic
+    if (alreadyInitialized === '1' || hasTransactions || hasCash) {
+      if (alreadyInitialized !== '1') {
+        localStorage.setItem(DIV_PORTFOLIO_INIT_KEY, '1');
+      }
+      return;
+    }
+
+    // Pierwsze uruchomienie: dodaj depozyt 5000 zł jako transakcję DEPOSIT
+    const depositTx = {
+      id: 'deposit_initial_' + Date.now(),
+      type: 'DEPOSIT',
+      date: new Date().toISOString().slice(0, 10),
+      ticker: '',
+      name: 'Depozyt początkowy',
+      shares: 0,
+      buyPrice: 0,
+      totalCost: DIV_DEFAULT_DEPOSIT,
+      currency: 'PLN',
+      fee: 0,
+      fxRate: 1,
+      notes: 'Automatyczny depozyt startowy 5000 zł',
+      settled: true
+    };
+
+    window.dividendTransactions.push(depositTx);
+    window.dividendCash.available = DIV_DEFAULT_DEPOSIT;
+    window.dividendCash.used = 0;
+    window.dividendCash.currency = 'PLN';
+
+    localStorage.setItem(DIV_PORTFOLIO_INIT_KEY, '1');
+    console.log('✅ Dodano depozyt początkowy 5000 zł do portfela dywidendowego.');
+  } catch (e) {
+    console.warn('Błąd inicjalizacji depozytu początkowego:', e.message);
+  }
+}
+
+// Wywołaj inicjalizację depozytu po définicji struktur danych
+divEnsureInitialDeposit();
 window.dividendNextTxId = window.dividendNextTxId || 1;
 
 window.dividendCatalog = [
@@ -2979,6 +3055,178 @@ function divRenderTransactions(){
       '<td style="font-size:.7rem"><button class="btn-small" onclick="divDeleteTransaction(\''+tx.id+'\')">Usuń</button></td>';
     body.appendChild(tr);
   });
+}
+
+// ===== KALENDARZ DYWIDEND =====
+const FB_CALENDAR_PATH = 'kalkulator_emerytalny_kalendarz_dywidendowy';
+window.divCalendarData = [];
+window.divCalendarLastUpdate = null;
+window.divCalendarStatus = 'BRAK DANYCH';
+
+function divRefreshCalendar() {
+  const statusEl = $('divCalendarStatus');
+  const listEl = $('divCalendarList');
+  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
+  if (listEl) listEl.innerHTML = '';
+  const url = FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
+  fetch(url, { headers: { 'Accept': 'application/json' } })
+    .then(async res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    })
+    .then(data => {
+      if (!data || Object.keys(data).length === 0) {
+        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
+        return;
+      }
+      const events = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+      window.divCalendarData = events;
+      window.divCalendarLastUpdate = data._lastUpdated || null;
+      window.divCalendarStatus = 'AKTUALNE';
+      if (statusEl) {
+        statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' +
+          (window.divCalendarLastUpdate ? ' (akt.: ' + new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') + ')' : '');
+        statusEl.style.color = 'var(--green)';
+      }
+      divRenderCalendar();
+    })
+    .catch(err => {
+      console.warn('Błąd kalendarza:', err.message);
+      if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+      if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
+    });
+}
+
+function divParseDatePL(dateStr) {
+  if (!dateStr) return null;
+  const m = dateStr.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  const m2 = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m2) return new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  return null;
+}
+
+function divDaysRemaining(dateStr) {
+  const d = divParseDatePL(dateStr);
+  if (!d) return null;
+  const today = new Date(); today.setHours(0,0,0,0);
+  d.setHours(0,0,0,0);
+  return Math.round((d - today) / (1000 * 60 * 60 * 24));
+}
+
+function divFormatDatePL(dateStr) {
+  if (!dateStr || dateStr === '-' || dateStr === 'Do ustalenia' || dateStr === 'brak danych') return 'brak danych';
+  const d = divParseDatePL(dateStr);
+  if (!d) return dateStr;
+  return d.toLocaleDateString('pl-PL');
+}
+
+function divStatusBadge(status) {
+  if (!status) return '<span class="badge badge-off">brak danych</span>';
+  const s = String(status).toLowerCase();
+  if (s.includes('zatwierdz') || s.includes('approved')) return '<span class="badge badge-ok">zatwierdzona</span>';
+  if (s.includes('ogłoszon') || s.includes('announced')) return '<span class="badge badge-part">ogłoszona</span>';
+  if (s.includes('propon') || s.includes('proposed')) return '<span class="badge badge-part">proponowana</span>';
+  if (s.includes('do ustalenia') || s.includes('tbd')) return '<span class="badge badge-off">do ustalenia</span>';
+  return '<span class="badge badge-part">' + status + '</span>';
+}
+
+function divInitCalendar() { divRefreshCalendar(); }
+
+function divRenderCalendar() {
+  const listEl = $('divCalendarList');
+  if (!listEl) return;
+  const holdingsTickers = new Set((window.dividendHoldings || []).map(h => h.ticker));
+  const now = new Date(); now.setHours(0,0,0,0);
+  const upcoming7 = [], upcoming30 = [], past = [];
+  window.divCalendarData.forEach(ev => {
+    const lastPurchase = divParseDatePL(ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu);
+    if (!lastPurchase) { past.push(ev); return; }
+    const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
+    ev.daysRemaining = daysRemaining;
+    ev.inPortfolio = holdingsTickers.has(ev.ticker || ev.Ticker || '');
+    if (daysRemaining < 0) past.push(ev);
+    else if (daysRemaining <= 7) upcoming7.push(ev);
+    else upcoming30.push(ev);
+  });
+  upcoming7.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
+  upcoming30.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
+  past.sort((a,b)=>(b.daysRemaining||-999)-(a.daysRemaining||-999));
+  let html = '';
+  if (upcoming7.length > 0) {
+    html += '<div style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--red);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">⚠️ Ostatni dzień zakupu w ciągu 7 dni!</div>';
+    upcoming7.forEach(ev => { html += divCalendarEventHTML(ev); });
+    html += '</div>';
+  }
+  if (upcoming30.length > 0) {
+    html += '<div style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">📅 Nadchodzące terminy (8–30 dni)</div>';
+    upcoming30.forEach(ev => { html += divCalendarEventHTML(ev); });
+    html += '</div>';
+  }
+  if (past.length > 0) {
+    html += '<div style="color:var(--muted);font-size:.7rem;margin-top:8px;font-style:italic">Zakończone wydarzenia: ' + past.length + '</div>';
+  }
+  if (html === '') {
+    html = '<div style="color:var(--muted);font-style:italic">Brak nadchodzących wydarzeń dywidendowych.</div>';
+  }
+  listEl.innerHTML = html;
+}
+
+function divCalendarEventHTML(ev) {
+  const ticker = ev.ticker || ev.Ticker || '';
+  const name = ev.name || ev.Nazwa || ev.Spółka || 'brak danych';
+  const dividend = ev.dividendAmount || ev.Dywidenda || ev['Dywidenda na akcję'] || 'brak danych';
+  const currency = ev.currency || ev.Waluta || 'PLN';
+  const lastPurchase = ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu || 'brak danych';
+  const recordDate = ev['Dzień prawa'] || ev.recordDate || ev.dzien_prawa || 'brak danych';
+  const paymentDate = ev['Dzień wypłaty'] || ev.paymentDate || ev.dzien_wyplaty || 'brak danych';
+  const status = ev.status || ev.Status || 'brak danych';
+  const daysRemaining = ev.daysRemaining != null ? ev.daysRemaining : divDaysRemaining(lastPurchase);
+  const dividendYear = ev['Dywidenda za rok'] || ev.dividendYear || ev.rok || 'brak danych';
+  const decisionDate = ev['Data decyzji'] || ev.decisionDate || 'brak danych';
+  const yieldVal = ev['Stopa dywidendy'] || ev.dividendYield || 'brak danych';
+  const daysStr = daysRemaining != null ? daysRemaining + ' dni' : 'brak danych';
+  const inPortfolio = ev.inPortfolio;
+  const holding = (window.dividendHoldings || []).find(h => h.ticker === ticker);
+  let html = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;';
+  if (daysRemaining != null && daysRemaining <= 7 && daysRemaining >= 0) html += 'border-left:3px solid var(--red);';
+  html += '">';
+  let title = '';
+  if (daysRemaining != null && daysRemaining >= 0 && daysRemaining <= 7) title = '<span style="color:var(--red);font-weight:700">⚠️ ZBLIŻA SIĘ OSTATNI DZIEŃ ZAKUPU</span>';
+  else if (daysRemaining != null && daysRemaining > 7 && daysRemaining <= 30) title = '<span style="color:var(--amber);font-weight:600">📅 Nadchodzący termin zakupu</span>';
+  else title = '<span style="color:var(--muted)">✓ Termin zakupu</span>';
+  if (inPortfolio) title += ' <span style="background:var(--blue);color:#fff;padding:1px 6px;border-radius:4px;font-size:.65rem;margin-left:6px">POSIADASZ W PORTFELU</span>';
+  html += '<div style="font-weight:700;color:var(--text);margin-bottom:4px">' + title + '</div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;font-size:.7rem;color:var(--muted);margin-bottom:6px">';
+  html += '<div><strong>Spółka:</strong> <span style="color:var(--text)">' + name + '</span></div>';
+  html += '<div><strong>Ticker:</strong> ' + ticker + '</div>';
+  html += '<div><strong>Dywidenda:</strong> ' + dividend + ' ' + currency + '</div>';
+  html += '<div><strong>Rok dyw.</strong> ' + dividendYear + '</div>';
+  html += '</div>';
+  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;font-size:.7rem;color:var(--muted);margin-bottom:6px">';
+  html += '<div><strong>Ostatni zakup:</strong> <span style="color:var(--text)">' + divFormatDatePL(lastPurchase) + '</span></div>';
+  html += '<div><strong>Dzień prawa:</strong> ' + divFormatDatePL(recordDate) + '</div>';
+  html += '<div><strong>Wypłata:</strong> ' + divFormatDatePL(paymentDate) + '</div>';
+  html += '<div><strong>Decyzja:</strong> ' + divFormatDatePL(decisionDate) + '</div>';
+  html += '</div>';
+  html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">';
+  html += '<div><strong>Pozostało:</strong> <span style="color:var(--text);font-weight:600">' + daysStr + '</span></div>';
+  html += '<div>' + divStatusBadge(status) + '</div>';
+  html += '<div><strong>Stopa:</strong> ' + (yieldVal === 'brak danych' ? 'brak danych' : yieldVal) + '</div>';
+  html += '</div>';
+  if (inPortfolio && holding) {
+    const shares = holding.shares || 0;
+    const divPerShare = parseFloat(String(dividend).replace(',', '.')) || 0;
+    const estGross = shares * divPerShare;
+    html += '<div style="background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.3);border-radius:6px;padding:6px 8px;margin-top:6px;font-size:.7rem">';
+    html += '<strong>Twoja pozycja:</strong> ' + shares + ' akcji · ';
+    html += 'Szac. dywidenda brutto: <span style="color:var(--blue);font-weight:600">' + estGross.toFixed(2) + ' ' + currency + '</span>';
+    html += '</div>';
+  }
+  html += '</div>';
+  return html;
 }
 
 function divRenderCash(){

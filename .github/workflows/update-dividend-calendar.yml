@@ -1,0 +1,30 @@
+name: Update Dividend Calendar
+
+on:
+  schedule:
+    - cron: '0 8 * * *'   # codziennie o 8:00 UTC
+    - cron: '0 20 * * *'  # codziennie o 20:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-dividend-calendar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch dividend calendar from GPWAlert and update Firebase
+        env:
+          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+        run: node .github/scripts/update-dividend-calendar.js
+
+      - name: Show workflow summary
+        run: echo "✅ Aktualizacja kalendarza dywidend z GPWAlert zakończona. Sprawdź logi wyżej dla szczegółów."
