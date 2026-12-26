@@ -154,8 +154,22 @@ function applyMarketDataToCatalog() {
     if (md.price != null) { c.price = md.price; updated++; }
     if (md.currency) c.currency = md.currency;
     if (md.dividendYield != null) c.dividendYield = md.dividendYield;
+    else if (md.annualDividendSum != null && md.price && md.price > 0 && md.annualDividendSum > 0) {
+      // Fallback: wylicz stopę z rocznej sumy dywidend i ceny
+      c.dividendYield = md.annualDividendSum / md.price;
+    }
     if (md.lastDividend != null) c.lastDividend = md.lastDividend;
-    if (md.dividendHistory) c.dividendHistory = md.dividendHistory;
+    if (md.dividendHistory) {
+      c.dividendHistory = md.dividendHistory;
+      // Liczba lat z wypłatami = liczba różnych lat kalendarzowych w historii
+      const years = new Set();
+      for (const d of md.dividendHistory) {
+        if (d.date) years.add(new Date(d.date).getFullYear());
+      }
+      c.consecutiveYears = years.size;
+      c.firstDividendYear = years.size > 0 ? Math.min(...years) : null;
+      c.lastDividendYear = years.size > 0 ? Math.max(...years) : null;
+    }
     if (md.annualDividendSum != null) c.annualDividendSum = md.annualDividendSum;
     if (md.dividendGrowth != null) c.dividendGrowth = md.dividendGrowth;
     if (md.lastUpdated) c.updatedAt = md.lastUpdated;
@@ -242,11 +256,13 @@ async function divSyncMarketData() {
   const elConn = document.getElementById('divRealConnectionStatus');
   const elSrc = document.getElementById('divRealSource');
   const elUpd = document.getElementById('divRealUpdated');
+  const elInfo = document.getElementById('divRealDataInfo');
   if (elCount) elCount.textContent = priceCount + ' z ' + tickerCount;
   if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
   if (elConn) elConn.textContent = 'Polaczono z Firebase';
   if (elSrc && source) elSrc.textContent = source;
   if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
+  if (elInfo && lastUpdate) elInfo.textContent = 'Źródło: Yahoo Finance / Firebase • aktualizacja: ' + new Date(lastUpdate).toLocaleString('pl-PL');
 
   recalc();
   divRenderCatalog();
@@ -1416,7 +1432,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <div style="margin-bottom:10px;padding:8px 10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
             <span style="font-size:.75rem;font-weight:700;color:#34d399">📊 DANE RZECZYWISTE (rynek)</span>
-            <span id="divRealDataInfo" style="font-size:.68rem;color:#94a3b8">Źródło: Yahoo Finance / Firebase • aktualizacja: —</span>
+            <span id="divRealDataInfo" style="font-size:.68rem;color:#94a3b8">Źródło: Yahoo Finance / Firebase</span>
           </div>
           <div class="div-grid" style="font-size:.72rem">
             <div class="div-field"><label style="color:var(--muted)">Aktualna cena (portfolio)</label><span id="divRealPrice" style="color:var(--text)">—</span></div>
@@ -1653,12 +1669,36 @@ function dividendPortfolioCalc(){
   const wrapper = val('divWrapper') || 'standard';
 
   const holdings = window.dividendHoldings || [];
-  let portfolioValue = startCapital;
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const fx = getFxRate();
+
+  const priceInPortCur = (h)=>{
+    const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
+    const quote = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+    const cur = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+    if(cur === portCur) return quote;
+    if(cur==='USD' && portCur==='PLN') return quote * fx;
+    if(cur==='PLN' && portCur==='USD') return quote / fx;
+    return quote;
+  };
+
+  const annualDivPerShare = (h)=>{
+    const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
+    const annual = (cat && cat.annualDividendSum != null) ? cat.annualDividendSum : null;
+    if(annual != null && annual > 0) return annual;
+    const yield_ = (cat && cat.dividendYield != null) ? cat.dividendYield : (h.dividendYield||0);
+    const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+    return yield_ * price;
+  };
+
+  const holdingsMarketValue = holdings.reduce((sum,h)=> sum + priceInPortCur(h)*(h.shares||0), 0);
+
+  let portfolioValue = holdingsMarketValue;
   let totalContrib = startCapital;
   let totalTaxes = 0;
   let totalDivGross = 0;
   let totalDivNet = 0;
-  const sharesCount = holdings.reduce((s,h)=>s+(h.shares||0),0);
+  const sharesByHolding = holdings.map(h=> ({ticker:h.ticker, shares:h.shares||0}));
 
   const monthsToRetire = Math.max(1,(retireYear - currentYear)*12 + (retireMonth - 8));
   const mPrice = Math.pow(1+priceGrowth, 1/12) - 1;
@@ -1694,22 +1734,34 @@ function dividendPortfolioCalc(){
         yearContrib += annualContrib;
       }
 
+      // Kapitał startowy (pierwszy miesiąc pierwszego roku)
+      if(y===currentYear+1 && m===0 && startCapital>0){
+        portfolioValue += startCapital;
+      }
+
       // Wzrost ceny akcji (niezależny od dywidendy)
       portfolioValue *= (1+mPrice);
 
-      // Dywidenda miesięczna brutto — liczona z niezależnej stopy dywidendy per spółka
-      const portfolioYield = holdings.reduce((sum,h)=>{
-        const curPrice = (h.price||0) * Math.pow(1+priceGrowth, monthsElapsed/12);
-        const curDiv = (h.dividend||0) * Math.pow(1+divGrowth, monthsElapsed/12);
-        const shares = h.shares||0;
-        const curYield = curPrice>0 ? curDiv/curPrice : 0;
-        return sum + shares * curPrice * curYield;
-      }, 0);
-      const monthDivGross = portfolioYield / 12;
+      // Dywidenda miesięczna brutto — z rzeczywistej rocznej dywidendy na akcję z katalogu
+      let portfolioDivGross = 0;
+      const hasUsd = holdings.some(h=>( (window.dividendCatalog.find(c=>c.ticker===h.ticker)||{currency:h.currency}).currency || h.currency || 'PLN') === 'USD');
+      for(let hi=0; hi<holdings.length; hi++){
+        const h = holdings[hi];
+        const shares = sharesByHolding[hi].shares;
+        const divPerShare = annualDivPerShare(h) * Math.pow(1+divGrowth, monthsElapsed/12);
+        const divGrossHolding = shares * divPerShare;
+        const monthlyGrossHolding = divGrossHolding / 12;
+        let monthlyInPortCur = monthlyGrossHolding;
+        const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
+        const cur = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+        if(cur==='USD' && portCur==='PLN') monthlyInPortCur = monthlyGrossHolding * fx;
+        else if(cur==='PLN' && portCur==='USD') monthlyInPortCur = monthlyGrossHolding / fx;
+        portfolioDivGross += monthlyInPortCur;
+      }
+      const monthDivGross = portfolioDivGross;
 
       // Podatek — odrębnie PLN i USD (podatek u źródła, kredyt podatkowy, IKE/IKZE)
       let taxOnDiv = 0;
-      const hasUsd = holdings.some(h=>(h.currency||'PLN')==='USD');
       if(wrapper==='ike'){
         taxOnDiv = 0;
       } else if(wrapper==='ikze'){
@@ -1732,14 +1784,25 @@ function dividendPortfolioCalc(){
       totalDivNet += monthDivNet;
 
       if(reinvest && monthDivNet>0){
-        // Reinwestuj netto — dokup jednostki, pomniejszone o prowizję
+        // Reinwestuj netto — dokup udziały, pomniejszone o prowizję
         const netForInvest = monthDivNet * (1 - feeRate);
-        portfolioValue += netForInvest;
         totalTaxes += monthDivNet * feeRate;
+        portfolioValue += netForInvest;
+        // Zwiększ liczbę akcji proporcjonalnie do wyceny portfela
+        const totalSharesNow = sharesByHolding.reduce((s,x)=>s+x.shares,0);
+        if(totalSharesNow>0 && portfolioValue>0){
+          const pricePerShare = portfolioValue / totalSharesNow;
+          const newSharesTotal = netForInvest / pricePerShare;
+          const ratio = newSharesTotal / totalSharesNow;
+          for(let hi=0; hi<sharesByHolding.length; hi++){
+            sharesByHolding[hi].shares *= (1+ratio);
+          }
+        }
       }
       // W trybie wypłaty dywidenda netto nie zwiększa wartości portfela akcji (dochód osobno)
     }
 
+    const totalSharesNow = sharesByHolding.reduce((s,x)=>s+x.shares,0);
     const discount = Math.pow(1+inflation, monthsElapsed/12);
     annual.push({
       year: y,
@@ -1748,7 +1811,7 @@ function dividendPortfolioCalc(){
       real: Math.round(portfolioValue/discount),
       divGross: Math.round(yearDivGross),
       divNet: Math.round(yearDivNet),
-      shares: sharesCount,
+      shares: Math.round(totalSharesNow*100)/100,
       monthlyIncome: reinvest ? 0 : Math.round(yearDivNet/12)
     });
   }
@@ -2172,19 +2235,34 @@ window.dividendCatalog = [
   { name:'Grupa Kęty', ticker:'KTY.WA', sector:'Aluminium / opakowania', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
   { name:'Dom Development', ticker:'DOM.WA', sector:'Deweloper', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
   { name:'Giełda Papierów Wartościowych', ticker:'GPW.WA', sector:'Finanse / giełda', market:'GPW', currency:'PLN', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'strefainwestorow.pl / relacje inwestorskie', updatedAt:null, verificationStatus:'Weryfikacja w toku' },
-  { name:'Chevron', ticker:'CVX', sector:'Energia', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'Medtronic', ticker:'MDT', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'NextEra Energy', ticker:'NEE', sector:'Energia odnawialna / utilities', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'Procter & Gamble', ticker:'PG', sector:'Produkty konsumpcyjne', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:"McDonald's", ticker:'MCD', sector:'Gastronomia / detal', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'Coca-Cola', ticker:'KO', sector:'Napoje', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'Johnson & Johnson', ticker:'JNJ', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'AbbVie', ticker:'ABBV', sector:'Farmacja', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'Abbott Laboratories', ticker:'ABT', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' },
-  { name:'ExxonMobil', ticker:'XOM', sector:'Energia', market:'USA', currency:'USD', status:'ZWERYFIKOWANA', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'S&P Dow Jones Indices (Dividend Aristocrats)', updatedAt:null, verificationStatus:'Status indeksowy do weryfikacji' }
+  { name:'Chevron', ticker:'CVX', sector:'Energia', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'Medtronic', ticker:'MDT', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'NextEra Energy', ticker:'NEE', sector:'Energia odnawialna / utilities', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'Procter & Gamble', ticker:'PG', sector:'Produkty konsumpcyjne', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:"McDonald's", ticker:'MCD', sector:'Gastronomia / detal', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'Coca-Cola', ticker:'KO', sector:'Napoje', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'Johnson & Johnson', ticker:'JNJ', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'AbbVie', ticker:'ABBV', sector:'Farmacja', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'Abbott Laboratories', ticker:'ABT', sector:'Opieka zdrowotna', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' },
+  { name:'ExxonMobil', ticker:'XOM', sector:'Energia', market:'USA', currency:'USD', status:'NIEPEŁNE DANE', consecutiveYears:0, dividendHistory:[], lastDividend:0, price:0, dividendYield:0, firstDividendYear:null, lastDividendYear:null, source:'Yahoo Finance', updatedAt:null, verificationStatus:'Oczekiwanie na dane rynkowe' }
 ];
 
 function divFmt(n){ return (Math.round(n||0)).toLocaleString('pl-PL',{minimumFractionDigits:0,maximumFractionDigits:2})+' zł'; }
+
+const FX_KEY = '_FX_USD_PLN';
+
+function getFxRate(){
+  if(window.marketData && window.marketData[FX_KEY] && window.marketData[FX_KEY].price != null){
+    return window.marketData[FX_KEY].price;
+  }
+  return window.dividendFxRate || 4.00;
+}
+
+function divPriceFmt(value, currency){
+  const cur = currency || 'PLN';
+  const sym = cur === 'USD' ? ' USD' : ' zł';
+  return (Math.round((value||0)*100)/100).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2}) + sym;
+}
 
 function divStatusBadge(status){
   const cls = status==='ZWERYFIKOWANA'?'badge-ok' : status==='NIEPEŁNE DANE'?'badge-warn' : status==='NIE SPEŁNIA KRYTERIUM'?'badge-bad' : 'badge-off';
@@ -2262,28 +2340,56 @@ function divRenderHoldings(){
   const empty=$('divHoldingsEmpty');
   const count=$('divHoldingsCount');
   body.innerHTML='';
-  const fx = window.dividendFxRate||4;
-  let totalValuePln=0, totalCostPln=0, totalDivYear=0;
+  const fx = getFxRate();
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  let totalValue=0, totalCost=0, totalDivYear=0;
   const totalShares = window.dividendHoldings.reduce((s,x)=>s+x.shares,0);
   window.dividendHoldings.forEach((h,i)=>{
-    const pricePln = (h.currency==='USD'?h.currentPrice*fx:h.currentPrice);
-    const costPln = (h.currency==='USD'?h.buyPrice*fx:h.buyPrice)*h.shares;
-    const valuePln = pricePln*h.shares;
-    const gain = valuePln-costPln;
-    const sharePct = totalShares>0 ? (h.shares/totalShares*100) : 0;
-    const divYear = (h.currentPrice*(h.dividendYield||0))*h.shares;
-    totalValuePln+=valuePln; totalCostPln+=costPln; totalDivYear+=divYear;
+    // Odśwież dane z katalogu (aktualna cena, stopa dywidendy, waluta)
+    const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
+    if(cat){
+      if(cat.price != null) h.currentPrice = cat.price;
+      if(cat.currency) h.currency = cat.currency;
+      if(cat.dividendYield != null) h.dividendYield = cat.dividendYield;
+    }
+    // Cena jednostkowa w walucie portfela
+    let priceInPortCur;
+    let buyInPortCur;
+    if(h.currency === portCur){
+      priceInPortCur = h.currentPrice||0;
+      buyInPortCur = h.buyPrice||0;
+    } else if(h.currency==='USD' && portCur==='PLN'){
+      priceInPortCur = (h.currentPrice||0) * fx;
+      buyInPortCur = (h.buyPrice||0) * fx;
+    } else if(h.currency==='PLN' && portCur==='USD'){
+      priceInPortCur = (h.currentPrice||0) / fx;
+      buyInPortCur = (h.buyPrice||0) / fx;
+    } else {
+      priceInPortCur = h.currentPrice||0;
+      buyInPortCur = h.buyPrice||0;
+    }
+    const value = priceInPortCur * (h.shares||0);
+    const cost = buyInPortCur * (h.shares||0);
+    const gain = value - cost;
+    const sharePct = totalShares>0 ? ((h.shares||0)/totalShares*100) : 0;
+    // Roczna dywidenda brutto w walucie portfela (używa rocznej stopy z katalogu)
+    const divPerShare = h.currentPrice * (h.dividendYield||0);
+    let divYear = divPerShare * (h.shares||0);
+    if(h.currency !== portCur){
+      divYear = h.currency==='USD' && portCur==='PLN' ? divYear * fx : (h.currency==='PLN' && portCur==='USD' ? divYear / fx : divYear);
+    }
+    totalValue += value; totalCost += cost; totalDivYear += divYear;
     const tr=document.createElement('tr');
     tr.innerHTML =
       '<td><strong>'+h.name+'</strong></td>'+
       '<td>'+h.ticker+'</td>'+
       '<td>'+(h.shares||0).toFixed(2)+'</td>'+
-      '<td>'+divFmt(h.buyPrice)+(h.currency==='USD'?' USD':'')+'</td>'+
-      '<td>'+divFmt(valuePln)+'</td>'+
-      '<td style="color:'+(gain>=0?'#10b981':'#f87171')+';">'+(gain>=0?'+':'')+divFmt(gain)+'</td>'+
+      '<td>'+divPriceFmt(buyInPortCur, portCur)+'</td>'+
+      '<td>'+divPriceFmt(value, portCur)+'</td>'+
+      '<td style="color:'+(gain>=0?'#10b981':'#f87171')+';">'+(gain>=0?'+':'')+divPriceFmt(gain, portCur)+'</td>'+
       '<td>'+sharePct.toFixed(1)+'%</td>'+
-      '<td>'+divFmt(divYear)+'</td>'+
-      '<td>'+(h.buyPrice>0?((divYear/costPln)*100).toFixed(2):0)+'%</td>'+
+      '<td>'+divPriceFmt(divYear, portCur)+'</td>'+
+      '<td>'+(h.buyPrice>0?((divYear/cost)*100).toFixed(2):0)+'%</td>'+
       '<td><button class="btn-small" onclick="divRemoveHolding('+i+')">Usuń</button></td>';
     body.appendChild(tr);
   });
@@ -2495,9 +2601,9 @@ function divRenderCatalog(){
       '<td>'+c.sector+'</td>'+
       '<td>'+c.market+'</td>'+
       '<td>'+c.currency+'</td>'+
-      '<td>'+(c.dividendYield*100).toFixed(2)+'%</td>'+
+      '<td>'+(c.dividendYield != null ? (c.dividendYield*100).toFixed(2) : '—')+'%</td>'+
       '<td>'+c.consecutiveYears+'</td>'+
-      '<td>'+divFmt(c.price)+'</td>'+
+      '<td>'+(c.price != null ? divPriceFmt(c.price, c.currency) : '—')+'</td>'+
       '<td style="font-size:.65rem">'+c.source+'</td>'+
       '<td>'+divStatusBadge(c.status)+'</td>'+
       '<td><button class="btn-small" onclick="divOpenAddStock(\''+c.ticker+'\')">Dodaj</button></td>';
