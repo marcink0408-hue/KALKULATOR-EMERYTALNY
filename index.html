@@ -281,7 +281,28 @@ async function divSyncMarketData() {
 window.divModalSelected = new Set();
 window.divModalSort = { field:'name', dir:'asc' };
 
-function divOpenAddStock(){
+function divOpenAddStock(ticker){
+  // Jeśli podano ticker – dodaj spółkę bezpośrednio do portfela (bez modalu)
+  if(ticker){
+    const c = window.dividendCatalog.find(x=>x.ticker===ticker);
+    if(c){
+      const exists = window.dividendHoldings.some(h=>h.ticker===c.ticker);
+      if(exists){ alert('Spółka już jest w portfelu.'); return; }
+      window.dividendHoldings.push({
+        ticker:c.ticker, name:c.name, sector:c.sector, market:c.market,
+        currency:c.currency, shares:0, buyPrice:0, currentPrice:c.price||0,
+        lastDividend:c.lastDividend||0, dividendYield:c.dividendYield||0,
+        addedAt:new Date().toISOString()
+      });
+      divRenderHoldings();
+      divMarkDirty();
+      recalc();
+      return;
+    }
+    alert('Spółka nie znajduje się w katalogu.');
+    return;
+  }
+  // Otwórz modal wyboru spółek
   window.divModalSelected = new Set();
   window.divModalSort = { field:'name', dir:'asc' };
   const el=document.getElementById('divModalSortInfo');
@@ -340,10 +361,10 @@ function divRenderModalCatalog(){
   const body=document.getElementById('divModalCatalogBody');
   const empty=document.getElementById('divModalCatalogEmpty');
   const count=document.getElementById('divModalSelectedCount');
+  if(!body){ console.warn('divRenderModalCatalog: brak elementu divModalCatalogBody w DOM'); return; }
   body.innerHTML='';
   if(rows.length===0){ if(empty) empty.style.display='block'; if(count) count.textContent='Zaznaczone: 0'; return; }
   if(empty) empty.style.display='none';
-  if(!body) return;
   rows.forEach(c=>{
     const already = window.dividendHoldings.some(h=>h.ticker===c.ticker);
     const isSelected = window.divModalSelected.has(c.ticker);
@@ -2347,36 +2368,6 @@ function divFilteredCatalog(){
     if(q && ![c.name,c.ticker,c.sector].join(' ').toLowerCase().includes(q)) return false;
     return true;
   });
-}
-
-function divOpenAddStock(ticker){
-  const c = ticker ? window.dividendCatalog.find(x=>x.ticker===ticker) : null;
-  if(!c){
-    const t=prompt('Podaj ticker spółki (np. KGH.WA, KO):');
-    if(!t) return;
-    const found = window.dividendCatalog.find(x=>x.ticker===t.toUpperCase());
-    if(!found){ alert('Spółka nie znajduje się w katalogu.'); return; }
-    divAddToPortfolio(found);
-    return;
-  }
-  divAddToPortfolio(c);
-}
-
-function divAddToPortfolio(company){
-  const exists = window.dividendHoldings.find(h=>h.ticker===company.ticker);
-  if(exists){ alert('Spółka już jest w portfelu.'); return; }
-  // Dodaj spółkę jako obserwowaną pozycję (0 akcji) – bez automatycznego zakupu
-  window.dividendHoldings.push({
-    ticker:company.ticker, name:company.name, sector:company.sector, market:company.market,
-    currency:company.currency, shares:0, buyPrice:0, currentPrice:company.price||0,
-    lastDividend:company.lastDividend||0, dividendYield:company.dividendYield||0,
-    addedAt:new Date().toISOString(), purchased:false
-  });
-  // Upewnij się, że w transakcjach nie ma śladu (brak zakupu)
-  divRenderHoldings();
-  divRenderTransactions();
-  divRenderCash();
-  divMarkDirty();
 }
 
 function divRemoveHolding(idx){
