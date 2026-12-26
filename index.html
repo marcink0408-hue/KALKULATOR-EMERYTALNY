@@ -2597,6 +2597,7 @@ function divBuyCalc(){
   const cashEl = $('buyCash');
   if(cashEl) cashEl.textContent = divFmt(cashAvail) + (cashAvail < total ? ' (brakuje środków)' : '');
 
+  const btn = $('buyConfirmBtn');
   if(btn) btn.disabled = total <= 0 || total > cashAvail;
 
   const set=(id,val)=>{ const el=$(id); if(el) el.textContent = divPriceFmt(val||0, portCur); };
@@ -3509,6 +3510,16 @@ window.dividendRankMarket = window.dividendRankMarket || 'all';
 function rankSetMode(m){ window.dividendRankMode = m; document.getElementById('rankModeST').className = 'scen-chip'+(m==='st'?' active-div':''); document.getElementById('rankModeLT').className = 'scen-chip'+(m==='lt'?' active-div':''); }
 function rankSetMarket(m){ window.dividendRankMarket = m; ['rankMarketAll','rankMarketGPW','rankMarketUSA'].forEach(id=>{document.getElementById(id).className='scen-chip'+(id==='rankMarket'+(m==='all'?'All':m==='GPW'?'GPW':'USA'))?' active-div':''}); }
 function rankNetYield(c){ const tax = (c.currency==='USD'?0.15:0.19); return c.dividendYield*(1-tax); }
+function rankDataMissing(c){
+  if(!c) return true;
+  const price = c.price;
+  const dy = c.dividendYield;
+  // Cena jest wymagana – brakuje jeśli null/undefined/NaN lub nieprawidłowa (≤0)
+  if(price == null || typeof price !== 'number' || isNaN(price) || price <= 0) return true;
+  // Stopa dywidendy jest wymagana – brakuje jeśli null/undefined/NaN (0 jest poprawna – brak dywidendy)
+  if(dy == null || typeof dy !== 'number' || isNaN(dy)) return true;
+  return false;
+}
 function rankScoreST(c){
   if(rankDataMissing(c)) return {score:null,details:'brak danych rynkowych'};
   let score=50;
