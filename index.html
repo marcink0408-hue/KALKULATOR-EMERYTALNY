@@ -474,10 +474,6 @@ window.divModalSelectAll = divModalSelectAll;
 window.divModalSelectNone = divModalSelectNone;
 window.divSetModalSort = divSetModalSort;
 window.divRenderModalCatalog = divRenderModalCatalog;
-window.divRenderCatalog = divRenderCatalog;
-window.divSyncFromCard = divSyncFromCard;
-window.recalc = recalc;
-window.divRunSimulation = divRunSimulation;
 
 /* Uruchom inicjalizację aplikacji dopiero po załadowaniu tego modułu Firebase.
    Skrypt klasyczny (z funkcjami aplikacji) ładuje się przed tym modułem,
@@ -3592,13 +3588,12 @@ function rankRender(){
     const el=document.createElement('div');
     el.className='rank-card'+(topCls?' '+topCls:'');
     const pct = c.score==null?0:c.score;
-    el.innerHTML=`
-      <div class="rank-head"><div class="ticker">${c.ticker}</div><div class="market">${c.market}</div></div>
-      <div class="name">${c.name}</div>
-      <div class="score-wrap"><div class="score-big ${scoreCls}">${c.score==null?'—':c.score}</div><div class="score-bar"><div class="score-fill ${fillCls}" style="width:${pct}%"></div></div><div class="rating ${vr.cls}">${vr.label}</div></div>
-      <div class="rank-data"><div><b>Stopa dyw.</b> ${divText}</div><div><b>Netto</b> ${netText}</div><div><b>Payout</b> ${po}</div><div><b>C/Z</b> ${pe}</div><div><b>RSI</b> ${rsi}</div><div><b>Okres</b> ${period}</div></div>
-      <div class="rank-mini"><div class="cmp"><span class="lbl">Dyw. netto</span><span class="val ${net==null?'na':''}">${net!=null?net.toFixed(2)+'%':'—'}</span></div><div class="cmp"><span class="lbl">Odbicie</span><span class="val">${c.score!=null?(c.score>=70?'wysokie':c.score>=45?'um.'':'niskie'):'—'}</span></div></div>
-    `;
+    el.innerHTML=
+      '<div class="rank-head"><div class="ticker">'+c.ticker+'</div><div class="market">'+c.market+'</div></div>' +
+      '<div class="name">'+c.name+'</div>' +
+      '<div class="score-wrap"><div class="score-big '+scoreCls+'">'+(c.score==null?'—':c.score)+'</div><div class="score-bar"><div class="score-fill '+fillCls+'" style="width:'+pct+'%"></div></div><div class="rating '+vr.cls+'">'+vr.label+'</div></div>' +
+      '<div class="rank-data"><div><b>Stopa dyw.</b> '+divText+'</div><div><b>Netto</b> '+netText+'</div><div><b>Payout</b> '+po+'</div><div><b>C/Z</b> '+pe+'</div><div><b>RSI</b> '+rsi+'</div><div><b>Okres</b> '+period+'</div></div>' +
+      '<div class="rank-mini"><div class="cmp"><span class="lbl">Dyw. netto</span><span class="val '+(net==null?'na':'')+'">'+(net!=null?net.toFixed(2)+'%':'—')+'</span></div><div class="cmp"><span class="lbl">Odbicie</span><span class="val">'+(c.score!=null?(c.score>=70?'wysokie':c.score>=45?'um.':'niskie'):'—')+'</span></div></div>';
     cont.appendChild(el);
   });
 }
