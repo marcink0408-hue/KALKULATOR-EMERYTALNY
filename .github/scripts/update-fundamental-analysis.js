@@ -1,0 +1,385 @@
+/**
+ * Skrypt automatycznej analizy fundamentalnej spółek GPW i USA.
+ * Pobiera dane finansowe (SEC EDGAR dla USA), oblicza wskaźniki,
+ * scoring 100 pkt, wycenę, scenariusze i zapisuje do Firebase
+ * w węźle kalkulator_emerytalny_analiza_fundamentalna.
+ */
+
+const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL || 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
+const FIREBASE_PATH = '/kalkulator_emerytalny_analiza_fundamentalna.json';
+const MARKET_DATA_PATH = '/kalkulator_emerytalny_dane_rynkowe.json';
+
+const FX_KEY = '_FX_USD_PLN';
+
+function firebaseKey(ticker) {
+  return ticker.replace(/\./g, '_');
+}
+
+const TICKER_INFO = [
+  { ticker: 'NEU.WA', name: 'Neuca', market: 'GPW', currency: 'PLN', sector: 'Farmacja' },
+  { ticker: 'ACP.WA', name: 'Asseco Poland', market: 'GPW', currency: 'PLN', sector: 'IT / oprogramowanie' },
+  { ticker: 'ABS.WA', name: 'Asseco Business Solutions', market: 'GPW', currency: 'PLN', sector: 'IT / oprogramowanie' },
+  { ticker: 'BDX.WA', name: 'Budimex', market: 'GPW', currency: 'PLN', sector: 'Budownictwo' },
+  { ticker: 'ASE.WA', name: 'Asseco SEE', market: 'GPW', currency: 'PLN', sector: 'IT / oprogramowanie' },
+  { ticker: 'KTY.WA', name: 'Grupa Kęty', market: 'GPW', currency: 'PLN', sector: 'Aluminium / opakowania' },
+  { ticker: 'DOM.WA', name: 'Dom Development', market: 'GPW', currency: 'PLN', sector: 'Deweloper' },
+  { ticker: 'GPW.WA', name: 'Giełda Papierów Wartościowych', market: 'GPW', currency: 'PLN', sector: 'Finanse / giełda' },
+  { ticker: 'CVX', name: 'Chevron', market: 'USA', currency: 'USD', sector: 'Energia' },
+  { ticker: 'MDT', name: 'Medtronic', market: 'USA', currency: 'USD', sector: 'Opieka zdrowotna' },
+  { ticker: 'NEE', name: 'NextEra Energy', market: 'USA', currency: 'USD', sector: 'Energia odnawialna / utilities' },
+  { ticker: 'PG', name: 'Procter & Gamble', market: 'USA', currency: 'USD', sector: 'Produkty konsumpcyjne' },
+  { ticker: 'MCD', name: "McDonald's", market: 'USA', currency: 'USD', sector: 'Gastronomia / detal' },
+  { ticker: 'KO', name: 'Coca-Cola', market: 'USA', currency: 'USD', sector: 'Napoje' },
+  { ticker: 'JNJ', name: 'Johnson & Johnson', market: 'USA', currency: 'USD', sector: 'Opieka zdrowotna' },
+  { ticker: 'ABBV', name: 'AbbVie', market: 'USA', currency: 'USD', sector: 'Farmacja' },
+  { ticker: 'ABT', name: 'Abbott Laboratories', market: 'USA', currency: 'USD', sector: 'Opieka zdrowotna' },
+  { ticker: 'XOM', name: 'ExxonMobil', market: 'USA', currency: 'USD', sector: 'Energia' }
+];
+
+const HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+  'Accept': 'application/json',
+  'Accept-Language': 'en-US,en;q=0.9',
+  'Referer': 'https://www.sec.gov/'
+};
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function fetchJson(url, maxRetries = 2) {
+  let lastErr = null;
+  for (let i = 0; i <= maxRetries; i++) {
+    try {
+      const res = await fetch(url, { headers: HEADERS });
+      if (!res.ok) {
+        lastErr = new Error(`HTTP ${res.status} for ${url}`);
+        if (res.status === 429 || res.status === 403) { await delay(1000 * (i + 1)); continue; }
+        throw lastErr;
+      }
+      return await res.json();
+    } catch (err) {
+      lastErr = err;
+      if (i < maxRetries) await delay(800 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
+/**
+ * SEC EDGAR: szukaj CIK spółki po tickerze
+ */
+async function secCompanyTickerLookup(ticker) {
+  try {
+    const url = `https://www.sec.gov/files/company_tickers.json`;
+    const data = await fetchJson(url);
+    for (const key of Object.keys(data)) {
+      const rec = data[key];
+      if (rec.ticker === ticker) return { cik: String(rec.cik_str).padStart(10, '0'), name: rec.title };
+    }
+  } catch (e) { console.warn(`SEC lookup fail for ${ticker}:`, e.message); }
+  return null;
+}
+
+/**
+ * SEC EDGAR: pobierz Company Facts dla CIK
+ */
+async function secCompanyFacts(cik) {
+  try {
+    const url = `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
+    return await fetchJson(url);
+  } catch (e) { console.warn(`SEC companyfacts fail for CIK ${cik}:`, e.message); return null; }
+}
+
+/**
+ * Wyciągnij wartość ze wskazanego tagu XBRL z ostatnich N okresów
+ */
+function extractFacts(facts, tagNames, units = 'USD', maxPeriods = 20) {
+  if (!facts) return [];
+  const usFacts = facts[units] || {};
+  for (const tag of tagNames) {
+    if (usFacts[tag]) {
+      const arr = usFacts[tag]
+        .filter(f => f.form && ['10-K','10-Q','8-K'].includes(f.form))
+        .sort((a,b) => new Date(b.end || a.end) - new Date(a.end || b.end))
+        .slice(0, maxPeriods);
+      if (arr.length > 0) return arr;
+    }
+  }
+  return [];
+}
+
+function valOrNull(f) { return f && f.val != null ? f.val : null; }
+
+function cagr(values, years) {
+  if (!values || values.length < 2) return null;
+  const first = values[values.length - 1];
+  const last = values[0];
+  if (!first || !last || first <= 0) return null;
+  const n = years || (values.length - 1);
+  return Math.pow(last / first, 1 / n) - 1;
+}
+
+function safeDiv(a, b) {
+  if (a == null || b == null || b === 0) return null;
+  return a / b;
+}
+
+function percentileRank(sorted, val) {
+  if (val == null) return null;
+  let below = 0;
+  for (const v of sorted) if (v < val) below++;
+  return below / sorted.length;
+}
+
+async function analyzeTicker(tickerInfo, marketData) {
+  const { ticker, name, market, currency, sector } = tickerInfo;
+  const md = marketData[firebaseKey(ticker)] || {};
+  const result = {
+    ticker, name, market, currency, sector,
+    price: md.price || null,
+    priceDate: md.lastUpdated || null,
+    sector,
+    dataCompleteness: { market: !!md.price, financials: false, valuation: false, dividends: false },
+    scores: { businessQuality: null, growthValuation: null, riskAnalysis: null, timingCatalysts: null, total: null, grade: null, maxPossible: 100 },
+    fundamentals: {},
+    valuation: {},
+    dividendQuality: {},
+    scenarios: {},
+    status: 'OCZEKUJE NA ANALIZĘ',
+    lastAnalyzed: new Date().toISOString(),
+    sources: [],
+    errors: []
+  };
+  if (!md.price) {
+    result.errors.push('Brak ceny rynkowej – nie można przeprowadzić wyceny');
+    return result;
+  }
+  result.sources.push('Yahoo Finance (cena, dywidendy)');
+
+  let facts = null;
+  if (market === 'USA') {
+    const lookup = await secCompanyTickerLookup(ticker);
+    if (lookup) {
+      result.sources.push('SEC EDGAR (10-K/10-Q/8-K)');
+      facts = await secCompanyFacts(lookup.cik);
+      if (facts) result.dataCompleteness.financials = true;
+    } else {
+      result.errors.push('Brak CIK w SEC EDGAR');
+    }
+  } else {
+    result.errors.push('Dane finansowe GPW: brak automatycznego źródła (ESPI/EBI)');
+  }
+
+  const fin = {};
+  if (facts) {
+    const f = facts.facts || {};
+    const us = f.USD || {};
+    const rev = extractFacts(us, ['Revenues', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'SalesRevenueNet']);
+    const revVals = rev.map(v => valOrNull(v)).filter(v => v != null);
+    fin.revenue = revVals;
+    fin.revenueCAGR3 = cagr(revVals.slice(0, 4), 3);
+    fin.revenueCAGR5 = cagr(revVals.slice(0, 6), 5);
+    fin.revenueCAGR10 = cagr(revVals.slice(0, 11), 10);
+    const ni = extractFacts(us, ['NetIncomeLoss', 'NetIncome']);
+    const niVals = ni.map(v => valOrNull(v)).filter(v => v != null);
+    fin.netIncome = niVals;
+    fin.epsCAGR3 = cagr(niVals.slice(0, 4), 3);
+    fin.epsCAGR5 = cagr(niVals.slice(0, 6), 5);
+    fin.epsCAGR10 = cagr(niVals.slice(0, 11), 10);
+    const ebitda = extractFacts(us, ['EarningsBeforeInterestTaxesDepreciationAndAmortization', 'OperatingIncomeLoss']);
+    const ebitdaVals = ebitda.map(v => valOrNull(v)).filter(v => v != null);
+    fin.ebitda = ebitdaVals;
+    fin.ebitdaCAGR3 = cagr(ebitdaVals.slice(0, 4), 3);
+    fin.ebitdaCAGR5 = cagr(ebitdaVals.slice(0, 6), 5);
+    const fcf = extractFacts(us, ['FreeCashFlow', 'NetCashProvidedByUsedInOperatingActivities']);
+    const fcfVals = fcf.map(v => valOrNull(v)).filter(v => v != null);
+    fin.fcf = fcfVals;
+    fin.fcfCAGR3 = cagr(fcfVals.slice(0, 4), 3);
+    fin.fcfCAGR5 = cagr(fcfVals.slice(0, 6), 5);
+    const assets = extractFacts(us, ['Assets']);
+    const debt = extractFacts(us, ['LongTermDebtNoncurrent', 'DebtCurrent', 'LongTermDebt']);
+    const equity = extractFacts(us, ['StockholdersEquity', 'CommonStockholdersEquity']);
+    fin.totalAssets = assets.map(v => valOrNull(v)).filter(v => v != null);
+    fin.totalDebt = debt.map(v => valOrNull(v)).filter(v => v != null);
+    fin.totalEquity = equity.map(v => valOrNull(v)).filter(v => v != null);
+    fin.revenueLatest = revVals[0] || null;
+    fin.netIncomeLatest = niVals[0] || null;
+    fin.fcfLatest = fcfVals[0] || null;
+    fin.assetsLatest = fin.totalAssets[0] || null;
+    fin.debtLatest = fin.totalDebt[0] || null;
+    fin.equityLatest = fin.totalEquity[0] || null;
+    fin.ebitdaLatest = ebitdaVals[0] || null;
+  }
+  result.fundamentals = fin;
+
+  const price = md.price;
+  const revenueLatest = fin.revenueLatest;
+  const netIncomeLatest = fin.netIncomeLatest;
+  const fcfLatest = fin.fcfLatest;
+  const assetsLatest = fin.assetsLatest;
+  const debtLatest = fin.debtLatest;
+  const equityLatest = fin.equityLatest;
+  result.marketCap = md.marketCap || null;
+
+  fin.grossMargin = null;
+  fin.operatingMargin = (revenueLatest && fin.ebitdaLatest != null) ? safeDiv(fin.ebitdaLatest, revenueLatest) : null;
+  fin.netMargin = (revenueLatest && netIncomeLatest != null) ? safeDiv(netIncomeLatest, revenueLatest) : null;
+  fin.roe = (netIncomeLatest != null && equityLatest) ? safeDiv(netIncomeLatest, equityLatest) : null;
+  fin.roa = (netIncomeLatest != null && assetsLatest) ? safeDiv(netIncomeLatest, assetsLatest) : null;
+  fin.roic = null;
+  fin.netDebtToEbitda = null;
+  fin.debtToEquity = (debtLatest && equityLatest) ? safeDiv(debtLatest, equityLatest) : null;
+  fin.interestCoverage = null;
+  fin.fcfYield = (fcfLatest && result.marketCap) ? safeDiv(fcfLatest, result.marketCap) : null;
+  fin.payoutRatio = null;
+  result.dataCompleteness.valuation = (result.marketCap != null || price != null);
+
+  let scoreBQ = 0, maxBQ = 35;
+  let scoreGV = 0, maxGV = 30;
+  let scoreRA = 0, maxRA = 25;
+  let scoreTC = 0, maxTC = 10;
+
+  if (fin.netMargin != null) { if (fin.netMargin > 0.15) scoreBQ += 5; else if (fin.netMargin > 0.08) scoreBQ += 3; else if (fin.netMargin > 0) scoreBQ += 1; }
+  if (fin.roe != null) { if (fin.roe > 0.15) scoreBQ += 5; else if (fin.roe > 0.10) scoreBQ += 3; else if (fin.roe > 0) scoreBQ += 1; }
+  if (fin.revenueCAGR5 != null && fin.revenueCAGR5 > 0.05) scoreBQ += 3;
+  if (fin.debtToEquity != null && fin.debtToEquity < 0.5) scoreBQ += 2;
+
+  if (fin.revenueCAGR5 != null) { if (fin.revenueCAGR5 > 0.10) scoreGV += 6; else if (fin.revenueCAGR5 > 0.05) scoreGV += 4; else if (fin.revenueCAGR5 > 0) scoreGV += 2; }
+  if (fin.epsCAGR5 != null) { if (fin.epsCAGR5 > 0.10) scoreGV += 6; else if (fin.epsCAGR5 > 0.05) scoreGV += 4; else if (fin.epsCAGR5 > 0) scoreGV += 2; }
+  if (fin.roic != null && fin.roic > 0.10) scoreGV += 6;
+  if (fin.fcfYield != null && fin.fcfYield > 0.04) scoreGV += 6;
+  if (fin.revenueCAGR3 != null && fin.revenueCAGR3 > 0) scoreGV += 3;
+  if (fin.revenueCAGR10 != null && fin.revenueCAGR10 > 0) scoreGV += 3;
+
+  if (fin.debtToEquity != null) { if (fin.debtToEquity < 0.3) scoreRA += 4; else if (fin.debtToEquity < 0.7) scoreRA += 2; else if (fin.debtToEquity > 1.5) scoreRA -= 2; }
+  if (fin.currentRatio != null) { if (fin.currentRatio > 2) scoreRA += 3; else if (fin.currentRatio > 1.5) scoreRA += 2; }
+  if (fin.netMargin != null && fin.netMargin > 0) scoreRA += 4;
+  if (fin.roe != null && fin.roe > 0.08) scoreRA += 4;
+  if (fin.fcfLatest != null && fin.fcfLatest > 0) scoreRA += 4;
+  if (fin.revenueCAGR5 != null && fin.revenueCAGR5 > 0) scoreRA += 3;
+
+  if (fin.fcfYield != null && fin.fcfYield > 0.05) scoreTC += 3;
+  if (fin.payoutRatio != null && fin.payoutRatio > 0 && fin.payoutRatio < 0.7) scoreTC += 3;
+  if (md.dividendYield != null && md.dividendYield > 0.03) scoreTC += 2;
+  if (md.dividendGrowth != null && md.dividendGrowth > 0) scoreTC += 2;
+
+  const total = scoreBQ + scoreGV + scoreRA + scoreTC;
+  result.scores = {
+    businessQuality: scoreBQ, maxBQ,
+    growthValuation: scoreGV, maxGV,
+    riskAnalysis: scoreRA, maxRA,
+    timingCatalysts: scoreTC, maxTC,
+    total, maxPossible: 100,
+    grade: total >= 85 ? 'Exceptional (6)' : total >= 70 ? 'Strong (5)' : total >= 55 ? 'Good (4)' : total >= 40 ? 'Fair (3)' : 'Weak (1-2)'
+  };
+
+  const val = {};
+  if (netIncomeLatest && result.marketCap) val.peEstimate = result.marketCap / netIncomeLatest;
+  if (equityLatest && result.marketCap) val.pbEstimate = result.marketCap / equityLatest;
+  if (fin.ebitdaLatest && result.marketCap && debtLatest) val.evEbitdaEstimate = (result.marketCap + debtLatest) / fin.ebitdaLatest;
+  if (md.annualDividendSum && md.dividendGrowth != null) {
+    const reqReturn = 0.08;
+    if (md.dividendGrowth < reqReturn) val.ddmEstimate = md.annualDividendSum / (reqReturn - md.dividendGrowth);
+  }
+  result.valuation = val;
+  result.dataCompleteness.valuation = Object.keys(val).length > 0;
+
+  const dq = {};
+  dq.dividendYield = md.dividendYield || null;
+  dq.dividendGrowth = md.dividendGrowth || null;
+  dq.consecutiveYears = md.consecutiveYears || 0;
+  dq.payoutRatio = fin.payoutRatio;
+  dq.fcfCoverage = (fcfLatest && md.annualDividendSum) ? safeDiv(fcfLatest, md.annualDividendSum) : null;
+  dq.dividendHistory = md.dividendHistory || [];
+  dq.annualDividendSum = md.annualDividendSum || null;
+  result.dividendQuality = dq;
+  result.dataCompleteness.dividends = !!md.dividendYield;
+
+  const scen = {};
+  const baseGrowth = fin.revenueCAGR5 || 0.03;
+  const priceGrowthBase = Math.min(Math.max(baseGrowth, -0.05), 0.15);
+  for (const [key, mult] of [['BEAR', 0.5], ['BASE', 1.0], ['BULL', 1.5]]) {
+    const g = priceGrowthBase * mult;
+    const futurePrice = price * Math.pow(1 + g, 3);
+    const totalReturn = (futurePrice - price) / price;
+    const divReturn = (dq.dividendYield || 0) * 3;
+    scen[key] = {
+      priceChange3Y: g * 3,
+      futurePrice,
+      totalReturn: totalReturn + divReturn,
+      priceReturn: totalReturn,
+      dividendReturn: divReturn,
+      assumptions: `Wzrost przychodów: ${(baseGrowth * 100).toFixed(1)}%/rok, mnożnik scenariusza: ${mult}`
+    };
+  }
+  result.scenarios = scen;
+
+  if (result.dataCompleteness.financials && result.dataCompleteness.valuation) {
+    if (total >= 70 && fin.fcfYield && fin.fcfYield > 0.04) result.recommendation = 'KUPUJ';
+    else if (total >= 55) result.recommendation = 'OBSERWUJ';
+    else if (total >= 40) result.recommendation = 'WSTRZYMAJ SIĘ';
+    else result.recommendation = 'UNIKAJ';
+  } else {
+    result.recommendation = 'WSTRZYMAJ SIĘ';
+    result.recommendationReason = 'Brak kluczowych danych finansowych lub wyceny';
+  }
+
+  result.status = result.dataCompleteness.financials && result.dataCompleteness.valuation ? 'ANALIZA UKOŃCZONA' : 'ANALIZA NIEPEŁNA';
+  return result;
+}
+
+async function main() {
+  const runStartedAt = new Date().toISOString();
+  console.log(`🔄 Rozpoczynanie analizy fundamentalnej o ${runStartedAt}...`);
+  console.log(`📋 Liczba spółek: ${TICKER_INFO.length}`);
+
+  let marketData = {};
+  try {
+    const res = await fetch(FIREBASE_DB_URL + MARKET_DATA_PATH, { headers: { 'Accept': 'application/json' } });
+    if (res.ok) marketData = await res.json() || {};
+  } catch (e) { console.warn('Nie udało się pobrać danych rynkowych:', e.message); }
+
+  const fxRate = marketData[FX_KEY]?.price || 4.00;
+  console.log(`💱 Kurs USD/PLN: ${fxRate}`);
+
+  const results = {};
+  let ok = 0, partial = 0, fail = 0;
+
+  for (const ti of TICKER_INFO) {
+    try {
+      const r = await analyzeTicker(ti, marketData);
+      results[firebaseKey(ti.ticker)] = r;
+      if (r.status === 'ANALIZA UKOŃCZONA') ok++;
+      else if (r.status === 'ANALIZA NIEPEŁNA') partial++;
+      else fail++;
+      console.log(`${r.status === 'ANALIZA UKOŃCZONA' ? '✓' : r.status === 'ANALIZA NIEPEŁNA' ? '⚠' : '✗'} ${ti.ticker}: ${r.status} (score: ${r.scores.total})`);
+    } catch (e) {
+      console.error(`✗ ${ti.ticker}: ${e.message}`);
+      results[firebaseKey(ti.ticker)] = {
+        ticker: ti.ticker, name: ti.name, market: ti.market, currency: ti.currency, sector: ti.sector,
+        status: 'BŁĄD ANALIZY', error: e.message, lastAnalyzed: new Date().toISOString(), scores: { total: null }
+      };
+      fail++;
+    }
+    await delay(400);
+  }
+
+  const payload = {
+    _lastUpdated: runStartedAt,
+    _source: 'automatic-fundamental-analysis',
+    _tickerCount: TICKER_INFO.length,
+    _summary: { ok, partial, fail, fxRate },
+    ...results
+  };
+
+  const putRes = await fetch(FIREBASE_DB_URL + FIREBASE_PATH, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!putRes.ok) { const t = await putRes.text(); console.error('❌ Błąd zapisu Firebase:', putRes.status, t); process.exit(1); }
+
+  console.log(`✅ Zapisano analizę do Firebase: ${ok} zakończona, ${partial} niepełna, ${fail} błąd.`);
+  const verify = await fetch(FIREBASE_DB_URL + FIREBASE_PATH, { headers: { 'Accept': 'application/json' } });
+  if (verify.ok) { const vd = await verify.json(); console.log(`🔍 Weryfikacja: ${Object.keys(vd).length} kluczy w Firebase.`); }
+}
+
+main().catch(err => { console.error('❌ Krytyczny błąd:', err); process.exit(1); });

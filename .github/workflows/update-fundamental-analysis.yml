@@ -1,0 +1,30 @@
+name: Update Fundamental Analysis
+
+on:
+  schedule:
+    - cron: '0 6 * * *'   # codziennie o 6:00 UTC
+    - cron: '0 18 * * *'  # codziennie o 18:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-fundamental-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run fundamental analysis and update Firebase
+        env:
+          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+        run: node .github/scripts/update-fundamental-analysis.js
+
+      - name: Show workflow summary
+        run: echo "✅ Analiza fundamentalna zakończona. Sprawdź logi wyżej dla szczegółów przetwarzania spółek GPW i USA oraz zapisu do Firebase (węzeł kalkulator_emerytalny_analiza_fundamentalna)."
