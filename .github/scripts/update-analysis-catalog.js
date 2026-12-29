@@ -5,14 +5,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const fetch = require('node-fetch');
 
-// Konfiguracja Firebase
+// Konfiguracja Firebase (Node.js 20 udostępnia natywny `fetch`, nie trzeba doinstalowywać node-fetch)
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL;
-const FIREBASE_TOKEN = process.env.FIREBASE_TOKEN;
 
-if (!FIREBASE_DB_URL || !FIREBASE_TOKEN) {
-  console.error('❌ Brak wymaganych zmiennych środowiskowych FIREBASE_DB_URL lub FIREBASE_TOKEN');
+if (!FIREBASE_DB_URL) {
+  console.error('❌ Brak wymaganej zmiennej środowiskowej FIREBASE_DB_URL');
   process.exit(1);
 }
 
@@ -109,8 +107,7 @@ async function saveToFirebase(data) {
   const response = await fetch(url, {
     method: 'PUT',
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${FIREBASE_TOKEN}`
+      'Content-Type': 'application/json'
     },
     body: JSON.stringify(data)
   });

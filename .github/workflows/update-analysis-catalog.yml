@@ -23,7 +23,6 @@ jobs:
       - name: Update fundamental analysis catalog in Firebase
         env:
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
         run: node .github/scripts/update-analysis-catalog.js
 
       - name: Show workflow summary

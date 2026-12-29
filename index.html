@@ -493,6 +493,9 @@ window.DividendHub = (function() {
   function esc(t){ if(t==null) return ''; const d=document.createElement('div'); d.textContent=String(t); return d.innerHTML; }
   function fmtNum(v,d){ if(v==null||!Number.isFinite(Number(v))) return 'N/D'; return Number(v).toLocaleString('pl-PL',{minimumFractionDigits:d||2,maximumFractionDigits:d||2}); }
   function fmtPct(v){ if(v==null||!Number.isFinite(Number(v))) return 'N/D'; return Number(v).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%'; }
+  hub.esc = esc;
+  hub.fmtNum = fmtNum;
+  hub.fmtPct = fmtPct;
   return hub;
 })();
 window.DividendHub.init=function(){
@@ -523,14 +526,14 @@ window.DividendHub.fillAnalysisForms=function(ticker){
   const key=String(ticker).replace(/\./g,'_');
   let rec=window.DividendHub.stocks[key]||window.DividendHub.stocks[ticker];
   if(!rec){ for(const k of Object.keys(window.DividendHub.stocks)){ if(window.DividendHub.stocks[k]&&window.DividendHub.stocks[k].ticker===ticker){ rec=window.DividendHub.stocks[k]; break; } } }
-  if(!rec){ alert('Spółka '+esc(ticker)+' nie znaleziona w Dividend Hub.'); return; }
+  if(!rec){ alert('Spółka '+window.DividendHub.esc(ticker)+' nie znaleziona w Dividend Hub.'); return; }
   function set(id,val){
     const el=document.getElementById(id); if(!el) return;
     if(val==null||val===''){ el.value=''; return; }
-    if(id==='astPrice'||id==='altPrice') el.value=fmtNum(val,2);
-    else if(id==='astPe'||id==='altPe') el.value=fmtNum(val,2);
-    else if(id==='astDivYield'||id==='altDivYield') el.value=fmtPct(val);
-    else if(id==='astPayout'||id==='altPayout') el.value=fmtPct(val);
+    if(id==='astPrice'||id==='altPrice') el.value=window.DividendHub.fmtNum(val,2);
+    else if(id==='astPe'||id==='altPe') el.value=window.DividendHub.fmtNum(val,2);
+    else if(id==='astDivYield'||id==='altDivYield') el.value=window.DividendHub.fmtPct(val);
+    else if(id==='astPayout'||id==='altPayout') el.value=window.DividendHub.fmtPct(val);
     else if(id==='astExDiv'||id==='altExDiv') el.value=val||'';
     else el.value=val;
   }
@@ -553,9 +556,9 @@ window.DividendHub.renderDiagnostics=function(opts){
     ['Yahoo Finance (GPW+USA)','Ceny, historia dywidend, stopy',prov.yahooFinance||'—',meta.lastRun?'TAK':'—',meta.activeCount?meta.activeCount.total+' spółek':'—','Brak klucza API, rate-limit'],
     ['Firebase','Zapis do /kalkulator_emerytalny_dane_rynkowe/dividend_hub',err?'BŁĄD ('+err+')':'Połączono',meta.lastRun?'TAK':'—',Object.keys(window.DividendHub.stocks).length+' spółek','Tylko podwęzeł dividend_hub, bez nadpisywania']
   ];
-  rows.forEach(r=>{ html+='<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td><span class="badge '+(err?'badge-bad':'badge-ok')+'">'+esc(r[2])+'</span></td><td>'+esc(r[3])+'</td><td>'+esc(r[4])+'</td><td style="font-size:.65rem;color:var(--muted);">'+esc(r[5])+'</td></tr>'; });
+  rows.forEach(r=>{ html+='<tr><td>'+window.DividendHub.esc(r[0])+'</td><td>'+window.DividendHub.esc(r[1])+'</td><td><span class="badge '+(err?'badge-bad':'badge-ok')+'">'+window.DividendHub.esc(r[2])+'</span></td><td>'+window.DividendHub.esc(r[3])+'</td><td>'+window.DividendHub.esc(r[4])+'</td><td style="font-size:.65rem;color:var(--muted);">'+window.DividendHub.esc(r[5])+'</td></tr>'; });
   html+='</tbody></table>';
-  if(window.DividendHub.lastUpdated) html+='<div style="margin-top:8px;font-size:.72rem;color:var(--muted);">Ostatnia synchronizacja: '+esc(new Date(window.DividendHub.lastUpdated).toLocaleString('pl-PL'))+'</div>';
+  if(window.DividendHub.lastUpdated) html+='<div style="margin-top:8px;font-size:.72rem;color:var(--muted);">Ostatnia synchronizacja: '+window.DividendHub.esc(new Date(window.DividendHub.lastUpdated).toLocaleString('pl-PL'))+'</div>';
   cont.innerHTML=html;
 };
 window.DividendHub.renderTabs=function(){
@@ -564,7 +567,7 @@ window.DividendHub.renderTabs=function(){
     tbodyQ.innerHTML='';
     Object.values(window.DividendHub.stocks).slice(0,50).forEach(s=>{
       const tr=document.createElement('tr');
-      tr.innerHTML='<td class="stock-name">'+esc(s.ticker)+'</td><td>'+esc(s.market)+'</td><td>'+esc(s.currency)+'</td><td>'+fmtNum(s.price)+'</td><td>'+fmtPct((s.roe||0)*100)+'</td><td>'+fmtNum(s.debtToEquity)+'</td><td>'+fmtPct((s.payoutRatio||0)*100)+'</td><td>'+fmtPct(s.dividendYield)+'</td><td>'+(s.dividendQuality?s.dividendQuality.score:'N/D')+'</td><td>'+(s.dividendQuality?s.dividendQuality.class:'N/D')+'</td>';
+      tr.innerHTML='<td class="stock-name">'+window.DividendHub.esc(s.ticker)+'</td><td>'+window.DividendHub.esc(s.market)+'</td><td>'+window.DividendHub.esc(s.currency)+'</td><td>'+window.DividendHub.fmtNum(s.price)+'</td><td>'+window.DividendHub.fmtPct((s.roe||0)*100)+'</td><td>'+window.DividendHub.fmtNum(s.debtToEquity)+'</td><td>'+window.DividendHub.fmtPct((s.payoutRatio||0)*100)+'</td><td>'+window.DividendHub.fmtPct(s.dividendYield)+'</td><td>'+(s.dividendQuality?s.dividendQuality.score:'N/D')+'</td><td>'+(s.dividendQuality?s.dividendQuality.class:'N/D')+'</td>';
       tbodyQ.appendChild(tr);
     });
   }
@@ -3228,7 +3231,7 @@ function divRefreshCalendar() {
   if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
   if (listEl) listEl.innerHTML = '';
   if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
-  const url = FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
+  const url = window.FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
   fetch(url, { headers: { 'Accept': 'application/json' } })
     .then(async res => {
       if (res.status === 401) {
@@ -3279,7 +3282,7 @@ function divRefreshCalendar() {
 }
 
 function divRefreshCalendarStatus() {
-  const statusUrl = FB_DB_URL + '/' + 'kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
+  const statusUrl = window.FB_DB_URL + '/' + 'kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
   fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
     .then(async res => {
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -4292,7 +4295,6 @@ function astLoadFromCatalog(){
   if(typeof window.DividendHub==='object'&&typeof window.DividendHub.fillAnalysisForms==='function'){
     window.DividendHub.fillAnalysisForms(t);
   }
-}
   document.getElementById('astDiv').value=c.divPerShare!=null?c.divPerShare:(c.dividendYield?c.price*c.dividendYield/100:0);
   document.getElementById('astExDate').value=c.exDate||'';
   document.getElementById('astRsi').value=c.rsi!=null?c.rsi:50;
@@ -4351,7 +4353,6 @@ function altLoadFromCatalog(){
   if(typeof window.DividendHub==='object'&&typeof window.DividendHub.fillAnalysisForms==='function'){
     window.DividendHub.fillAnalysisForms(t);
   }
-}
   document.getElementById('altPayout').value=c.payoutRatio!=null?c.payoutRatio:60;
   document.getElementById('altYield').value=c.dividendYield!=null?c.dividendYield:4;
   document.getElementById('altPe').value=c.pe!=null?c.pe:15;
@@ -4485,7 +4486,7 @@ window.fundTab = function(tab){
 function fundInit(){ fundRefreshFromFirebase(); }
 async function fundRefreshFromFirebase(){
   try{
-    const url = FB_DB_URL + '/kalkulator_emerytalny_analiza_fundamentalna.json';
+    const url = window.FB_DB_URL + '/kalkulator_emerytalny_analiza_fundamentalna.json';
     const ctrl = new AbortController();
     const timeout = setTimeout(()=>ctrl.abort(), 10000);
     const res = await fetch(url, {signal: ctrl.signal, headers:{'Accept':'application/json'}});
@@ -5074,7 +5075,7 @@ async function loadCalendarDiagnostics(){
   const cont=$('divCalendarDiagnostics');
   if(!cont) return;
   try{
-    const url = FB_DB_URL + '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
+    const url = window.FB_DB_URL + '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
     const res = await fetch(url, {headers:{'Accept':'application/json'}});
     if(res.status===401){ cont.innerHTML='<span style="color:var(--red)">❌ Brak dostępu do statusu kalendarza (401). Opublikuj reguły Firebase z węzłem kalkulator_emerytalny_kalendarz_dywidendowy_status.</span>'; return; }
     if(!res.ok){ cont.innerHTML='<span style="color:var(--red)">❌ Błąd HTTP '+res.status+' przy pobieraniu statusu kalendarza.</span>'; return; }
@@ -5140,7 +5141,7 @@ function fundRenderHistory(){
 /* ================== DIVIDEND HUB: ładowanie z Firebase ================== */
 window.dividendHub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null };
 async function dividendHubLoadFromFirebase(){
-  const url = FB_DB_URL + '/kalkulator_emerytalny_dane_rynkowe/dividend_hub.json';
+  const url = window.FB_DB_URL + '/kalkulator_emerytalny_dane_rynkowe/dividend_hub.json';
   try{
     const ctrl = new AbortController();
     const timeout = setTimeout(()=>ctrl.abort(), 10000);
