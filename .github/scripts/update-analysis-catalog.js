@@ -3,12 +3,12 @@
  * Definiuje selektywny zestaw spółek objętych analizą fundamentalną.
  * Nie obejmuje wszystkich spółek z kalendarza dywidendowego.
  *
- * Zapisuje do Firebase w węźle kalkulator_emerytalny_katalog_analizy.
+ * Zapisuje do Firebase w węźle kalkulator_emerytalny_analiza_fundamentalna/_catalog.
  */
 
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL || 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
-const FIREBASE_CATALOG_PATH = '/kalkulator_emerytalny_katalog_analizy.json';
-const FIREBASE_STATUS_PATH = '/kalkulator_emerytalny_katalog_analizy_status.json';
+const FIREBASE_CATALOG_PATH = '/kalkulator_emerytalny_analiza_fundamentalna/_catalog.json';
+const FIREBASE_STATUS_PATH = '/kalkulator_emerytalny_analiza_fundamentalna/_catalog_status.json';
 
 function safeFirebaseKey(ticker) {
   return String(ticker).replace(/[.\/$[\]#]/g, '_');
@@ -69,7 +69,7 @@ async function main() {
       const errText = await putRes.text();
       throw new Error('Błąd zapisu katalogu: ' + putRes.status + ' ' + errText);
     }
-    console.log('✅ Katalog analizy zapisany w Firebase (węzeł kalkulator_emerytalny_katalog_analizy).');
+    console.log('✅ Katalog analizy zapisany w Firebase (węzeł kalkulator_emerytalny_analiza_fundamentalna/_catalog).');
 
     const status = {
       _lastUpdated: runStartedAt,

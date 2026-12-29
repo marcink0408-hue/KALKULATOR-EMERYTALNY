@@ -4,12 +4,9 @@
  * i zapisuje je do Firebase Realtime Database
  * w węźle kalkulator_emerytalny_kalendarz_dywidendowy.
  */
-
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL || 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
 const FIREBASE_PATH = '/kalkulator_emerytalny_kalendarz_dywidendowy.json';
-
 const GPWALERT_URL = 'https://gpwalert.com/dywidendy/2027';
-
 const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
   'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
@@ -17,11 +14,7 @@ const HEADERS = {
   'Referer': 'https://gpwalert.com/',
   'Cache-Control': 'no-cache'
 };
-
-function delay(ms) {
-  return new Promise(r => setTimeout(r, ms));
-}
-
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 function mapColumn(header) {
   const h = String(header).trim().toLowerCase();
   const mapping = {
@@ -40,7 +33,6 @@ function mapColumn(header) {
   };
   return mapping[h] || h;
 }
-
 function parsePLDate(str) {
   if (!str) return null;
   const m = String(str).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
@@ -54,7 +46,6 @@ function parsePLDate(str) {
   }
   return null;
 }
-
 function parseDividendAmount(str) {
   if (!str) return { amount: null, currency: null };
   const s = String(str).trim();
@@ -67,12 +58,34 @@ function parseDividendAmount(str) {
   }
   return { amount: null, currency: null };
 }
-
 function parseYield(str) {
   if (!str) return null;
   const s = String(str).trim().replace('%', '').replace(',', '.');
   const val = parseFloat(s);
   return isNaN(val) ? null : val;
+}
+function normalizeFirebaseKey(key) {
+  if (key == null) return '_null';
+  let k = String(key).trim();
+  k = k.replace(/[.\/$[\]#]/g, '_');
+  k = k.replace(/_+/g, '_');
+  k = k.replace(/^_+|_+$/g, '');
+  if (k === '') return '_empty';
+  if (k.startsWith('$') || k.startsWith('.')) { k = '_' + k; }
+  return k;
+}
+function normalizeObjectKeys(obj) {
+  if (obj === null || obj === undefined) return obj;
+  if (Array.isArray(obj)) { return obj.map(item => normalizeObjectKeys(item)); }
+  if (typeof obj === 'object') {
+    const result = {};
+    for (const [key, value] of Object.entries(obj)) {
+      const safeKey = normalizeFirebaseKey(key);
+      result[safeKey] = normalizeObjectKeys(value);
+    }
+    return result;
+  }
+  return obj;
 }
 
 async function fetchGpwAlert() {
@@ -161,10 +174,28 @@ async function main() {
     }
 
     const firebaseData = {};
+    const keyUsage = {};
+    let processed = 0;
+    let skipped = 0;
+
     events.forEach((ev, idx) => {
-      const key = 'ev_' + idx + '_' + (ev.ticker || 'noname').replace(/[.\/$[\]#]/g, '_');
-      firebaseData[key] = ev;
+      const tickerPart = ev.ticker ? normalizeFirebaseKey(ev.ticker) : 'noname';
+      const namePart = ev.name ? normalizeFirebaseKey(ev.name.substring(0, 30)) : 'noname';
+      let baseKey = 'ev_' + idx + '_' + tickerPart + '_' + namePart;
+      let finalKey = baseKey;
+      let collisionSuffix = 1;
+      while (keyUsage[finalKey]) {
+        finalKey = baseKey + '_' + collisionSuffix;
+        collisionSuffix++;
+      }
+      keyUsage[finalKey] = true;
+      const normalizedEv = normalizeObjectKeys(ev);
+      firebaseData[finalKey] = normalizedEv;
+      processed++;
     });
+
+    console.log('📊 Przetworzono ' + processed + ' wydarzeń, pominięto ' + skipped + '.');
+
     firebaseData._lastUpdated = runStartedAt;
     firebaseData._source = 'GPWAlert';
     firebaseData._sourceUrl = GPWALERT_URL;
