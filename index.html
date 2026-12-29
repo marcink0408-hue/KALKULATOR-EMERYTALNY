@@ -138,13 +138,15 @@ async function fetchMarketDataFromFirebase() {
 }
 
 // Znajdź rekord rynkowy po oryginalnym tickerze (obsługuje klucze Firebase z podkreślnikami zamiast kropek)
+// Dane rynkowe są zapisane w strukturze { stocks: { [klucz]: rekord }, ... }
 function findMarketDataByTicker(data, ticker) {
   if (!data) return null;
+  const stocks = data && data.stocks ? data.stocks : data;
   // Najpierw spróbuj bezpośrednio (stare zapisy mogą mieć ticker jako klucz)
-  if (data[ticker]) return data[ticker];
+  if (stocks[ticker]) return stocks[ticker];
   // Następnie przeszukaj wszystkie rekordy po polu ticker (nowe zapisy mają klucze z podkreślnikami)
-  for (const key of Object.keys(data)) {
-    const rec = data[key];
+  for (const key of Object.keys(stocks)) {
+    const rec = stocks[key];
     if (rec && rec.ticker === ticker) return rec;
   }
   return null;
@@ -204,7 +206,7 @@ function divSetSyncStatus(status, detail) {
 }
 
 async function divSyncMarketData() {
-  divSetSyncStatus('PO��CZONO Z FIREBASE', '�adowanie danych rynkowych�');
+  divSetSyncStatus('POŁĄCZONO Z FIREBASE', 'Ładowanie danych rynkowych z Firebase');
   const result = await fetchMarketDataFromFirebase();
 
   if (result && result._error === 401) {
@@ -272,7 +274,7 @@ async function divSyncMarketData() {
   const elInfo = document.getElementById('divRealDataInfo');
   if (elCount) elCount.textContent = priceCount + ' z ' + tickerCount;
   if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
-  if (elConn) elConn.textContent = 'Polaczono z Firebase';
+  if (elConn) elConn.textContent = 'Połączono z Firebase';
   if (elSrc && source) elSrc.textContent = source;
   if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
   if (elInfo && lastUpdate) elInfo.textContent = 'Źródło: Yahoo Finance / Firebase • aktualizacja: ' + new Date(lastUpdate).toLocaleString('pl-PL');
@@ -3248,7 +3250,9 @@ function divRefreshCalendar() {
         if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
         return;
       }
-      const events = Object.keys(data).map(key => ({ id: key, ...data[key] }));
+      const events = Object.keys(data)
+        .filter(key => !key.startsWith('_')) // pominąć klucze metadanych (_lastUpdated, _source, _sourceUrl, _eventCount)
+        .map(key => ({ id: key, ...data[key] }));
       window.divCalendarData = events;
       window.divCalendarLastUpdate = data._lastUpdated || null;
       window.divCalendarStatus = 'AKTUALNE';

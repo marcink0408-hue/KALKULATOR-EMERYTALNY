@@ -1,47 +1,36 @@
-﻿/**
- * Dividend Hub — Aktualizacja danych rynkowych (market_data)
- * Źródła: Finnhub (USA), Twelve Data (GPW), Yahoo Finance (USD/PLN)
- * Zapisuje do: /kalkulator_emerytalny_dane_rynkowe/dividend_hub/market_data
- * Ograniczenia: Finnhub 60/min, Twelve Data 8/min. Każdy dostawca ma własny limiter.
- */
+// ============================================================
+// Dividend Hub — Aktualizacja danych rynkowych (market_data)
+// Źródła: Yahoo Finance (wszystkie, baza cenowa — brak klucza),
+// Finnhub (USA, opcjonalne), Twelve Data (GPW, opcjonalne).
+// Zapisuje do: /kalkulator_emerytalny_dane_rynkowe/dividend_hub/market_data
+// Nie nadpisuje innych podwęzłów dividend_hub (calendar, stocks).
+// ============================================================
 const fs = require("node:fs");
 const path = require("node:path");
+const { buildKeyMap } = require("./firebase-key.js");
+const { ACTIVE_INSTRUMENTS, tickersByMarket } = require("./instruments.js");
 
 const DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
-const FIREBASE_TOKEN = process.env.FIREBASE_TOKEN || "";
+const FIREBASE_NODE = "/kalkulator_emerytalny_dane_rynkowe/dividend_hub/market_data";
+
 const KEYS = {
   finnhub: process.env.FINNHUB_API_KEY || "",
   twelveData: process.env.TWELVEDATA_API_KEY || ""
 };
 
-// === KONFIGURACJA AKTYWNYCH SPÓŁEK (24: 12 USA + 12 GPW) ===
-const ACTIVE_USA = ["CVX","MDT","NEE","PG","MCD","KO","JNJ","ABBV","ABT","XOM","ADP","PEP"];
-const ACTIVE_GPW = ["NEU.WA","ACP.WA","ABS.WA","BDX.WA","ASE.WA","KTY.WA","DOM.WA","GPW.WA","PKO.WA","PEO.WA","PZU.WA","KGH.WA"];
-const NAME_MAP = {
-  "CVX":"Chevron","MDT":"Medtronic","NEE":"NextEra Energy","PG":"Procter & Gamble","MCD":"McDonald's","KO":"Coca-Cola",
-  "JNJ":"Johnson & Johnson","ABBV":"AbbVie","ABT":"Abbott Laboratories","XOM":"ExxonMobil","ADP":"Automatic Data Processing","PEP":"PepsiCo",
-  "NEU.WA":"Neuca","ACP.WA":"Asseco Poland","ABS.WA":"Asseco Business Solutions","BDX.WA":"Budimex","ASE.WA":"Asseco SEE","KTY.WA":"Grupa Kęty",
-  "DOM.WA":"Dom Development","GPW.WA":"Giełda Papierów Wartościowych","PKO.WA":"PKO Bank Polski","PEO.WA":"PEO","PZU.WA":"PZU","KGH.WA":"KGHM"
-};
-
-// === LIMITY DOSTAWCÓW ===
-const LIMITS = {
-  finnhub: { perMinute: 60, perDay: 0, used: 0, resetAt: 0 },
-  twelveData: { perMinute: 8, perDay: 800, used: 0, resetAt: 0 }
-};
-const HTTP_TIMEOUT_MS = 20000;
+const HTTP_TIMEOUT_MS = 25000;
 const MAX_RETRIES = 3;
 const RETRY_BASE_MS = 3000;
-const GLOBAL_TIMEOUT_MS = 35 * 60 * 1000;
-const FIREBASE_PATH = "/kalkulator_emerytalny_dane_rynkowe/dividend_hub/market_data";
+const GLOBAL_TIMEOUT_MS = 40 * 60 * 1000;
+const FX_KEY = "_FX_USD_PLN"; // zgodnie z oczekiwaniem frontendu (getFxRate)
+
+if (!DB) { console.error("❌ Brak wymaganej zmiennej środowiskowej FIREBASE_DB_URL"); process.exit(1); }
 
 const globalStart = Date.now();
-function checkGlobalTimeout() {
-  if (Date.now() - globalStart > GLOBAL_TIMEOUT_MS) throw new Error("GLOBAL_TIMEOUT: przekroczono limit czasu skryptu");
-}
+function checkGlobalTimeout() { if (Date.now() - globalStart > GLOBAL_TIMEOUT_MS) throw new Error("GLOBAL_TIMEOUT: przekroczono limit czasu skryptu"); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// === HTTP z timeoutem, AbortController, retry, obsługa 429/5xx ===
+// === HTTP ===
 async function fetchWithTimeout(url, headers = {}, opts = {}) {
   const source = opts.source || url;
   const abort = new AbortController();
@@ -64,15 +53,15 @@ async function fetchWithTimeout(url, headers = {}, opts = {}) {
         }
         return { ok: false, status: response.status, error: `${source} HTTP ${response.status}`, data };
       }
-      if ([401,402,403].includes(response.status)) {
-        console.error(`   ⛔ ${source}: HTTP ${response.status} – brak uprawnień / niewłaściwy plan. Pomijam dostawcę.`);
+      if ([401, 402, 403].includes(response.status)) {
+        console.error(`   ⛔ ${source}: HTTP ${response.status} – brak uprawnień. Pomijam.`);
         return { ok: false, status: response.status, error: `${source} HTTP ${response.status}`, data };
       }
       if (!response.ok) return { ok: false, status: response.status, error: `${source} HTTP ${response.status}`, data };
       return { ok: true, status: response.status, data };
     } catch (e) {
       lastErr = e;
-      if (e.name === "AbortError") return { ok: false, status: 0, error: `${source}: timeout ${HTTP_TIMEOUT_MS}ms`, data: null };
+      if (e.name === "AbortError") return { ok: false, status: 0, error: `${source}: timeout po ${HTTP_TIMEOUT_MS}ms`, data: null };
       if (attempt < MAX_RETRIES) { await sleep(RETRY_BASE_MS * (attempt + 1)); continue; }
       return { ok: false, status: 0, error: `${source}: ${e.message}`, data: null };
     } finally { clearTimeout(timer); }
@@ -80,61 +69,78 @@ async function fetchWithTimeout(url, headers = {}, opts = {}) {
   return { ok: false, status: 0, error: lastErr ? lastErr.message : `${source}: nieznany błąd`, data: null };
 }
 
-// === Rate limiter per dostawca ===
-class RateLimiter {
-  constructor(name, perMinute) {
-    this.name = name;
-    this.perMinute = perMinute;
-    this.timestamps = [];
-  }
-  async wait() {
-    const now = Date.now();
-    this.timestamps = this.timestamps.filter(t => now - t < 60000);
-    if (this.timestamps.length >= this.perMinute) {
-      const wait = 60000 - (now - this.timestamps[0]) + 500;
-      console.warn(`   ⏳ ${this.name}: limit ${this.perMinute}/min, czekam ${wait}ms`);
-      await sleep(wait > 0 ? wait : 1000);
-      return this.wait();
-    }
-    this.timestamps.push(now);
-  }
-}
-const limiterFinnhub = new RateLimiter("Finnhub", LIMITS.finnhub.perMinute);
-const limiterTwelve = new RateLimiter("Twelve Data", LIMITS.twelveData.perMinute);
-
-function firebaseKey(ticker) {
-  return String(ticker).replace(/\./g, "_").replace(/[.#$[\]]/g, "_").replace(/[^A-Za-z0-9_-]/g, "_").replace(/_+/g, "_") || "unknown";
-}
 function num(v) {
   if (v === null || v === undefined || v === "" || v === "None") return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
+
 function blankStock(ticker, market, currency) {
-  return { ticker, market, currency, price: null, changePercent: null, rsi14: null, ema200: null,
-    aboveEma200: null, lastDividend: null, exDividendDate: null, dividendYield: null,
-    sources: {}, errors: [], updatedAt: new Date().toISOString() };
+  return {
+    ticker, market, currency,
+    price: null, changePercent: null, rsi14: null, ema200: null, aboveEma200: null,
+    lastDividend: null, exDividendDate: null, dividendYield: null,
+    sources: { yahooFinance: null, finnhub: null, twelveData: null },
+    errors: [],
+    updatedAt: new Date().toISOString()
+  };
 }
 
-// === Finnhub: USA quote ===
+const KEY_MAP = buildKeyMap(ACTIVE_INSTRUMENTS.map(i => i.ticker));
+// ============================ Yahoo Finance (bazowa cena + dywidendy) ============================
+async function yahooFinance(ticker, stock) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=5y&interval=1d&events=div`;
+  const r = await fetchWithTimeout(url, {}, { source: `Yahoo Finance ${ticker}` });
+  stock.sources.yahooFinance = r.status || null;
+  if (!r.ok) { stock.errors.push(`Yahoo Finance ${ticker}: ${r.error || "brak danych"}`); return; }
+  const root = r.data?.chart?.result?.[0];
+  if (!root) { stock.errors.push(`Yahoo Finance ${ticker}: pusty wynik`); return; }
+  const meta = root.meta || {};
+  stock.price = num(meta.regularMarketPrice);
+  stock.changePercent = num(meta.regularMarketChangePercent ?? meta.regularMarketChange);
+  const events = Object.values(root.events?.dividends || {}).sort((a, b) => b.date - a.date);
+  if (events.length) {
+    stock.lastDividend = num(events[0].amount);
+    stock.exDividendDate = new Date(events[0].date * 1000).toISOString().slice(0, 10);
+    const yearAgo = Date.now() / 1000 - 365 * 86400;
+    const latestYear = events.filter(e => e.date >= yearAgo);
+    if (stock.price && latestYear.length) {
+      const sum = latestYear.reduce((s, e) => s + num(e.amount), 0);
+      stock.dividendYield = Number((sum / stock.price * 100).toFixed(4));
+    }
+  }
+  stock.sources.yahooFinance = stock.price != null ? "OK" : "BRAK DANYCH";
+}
+
+// ============================ Finnhub (USA — opcjonalne) ============================
 async function finnhubQuote(ticker, stock) {
-  if (!KEYS.finnhub) { stock.sources.finnhub = "NO_KEY"; return; }
-  await limiterFinnhub.wait();
+  if (!KEYS.finnhub) { stock.sources.finnhub = "BRAK KLUCZA"; return; }
   const r = await fetchWithTimeout(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}&token=${KEYS.finnhub}`, {}, { source: `Finnhub quote ${ticker}` });
-  stock.sources.finnhubQuote = r.status;
+  stock.sources.finnhub = r.ok ? "OK" : (r.status || "BŁĄD");
   if (r.ok && r.data) {
     stock.price = num(r.data.c);
     stock.changePercent = num(r.data.dp);
-    stock.sources.finnhub = "OK";
   } else {
-    stock.errors.push(r.error || "Finnhub quote: missing data");
-    stock.sources.finnhub = r.status || "ERR";
+    stock.errors.push(`Finnhub ${ticker}: ${r.error || "brak danych"}`);
   }
 }
 
-// === Twelve Data: GPW quote, RSI14, EMA200 ===
+// ============================ Twelve Data (GPW — opcjonalne) ============================
+const LIMITS = { twelveData: { perMinute: 8, used: 0, timestamps: [] } };
+async function waitTwelve() {
+  const lim = LIMITS.twelveData;
+  const now = Date.now();
+  lim.timestamps = lim.timestamps.filter(t => now - t < 60000);
+  if (lim.timestamps.length >= lim.perMinute) {
+    const wait = 60000 - (now - lim.timestamps[0]) + 500;
+    await sleep(wait > 0 ? wait : 1000);
+    return waitTwelve();
+  }
+  lim.timestamps.push(now);
+}
+
 async function twelveDataGPW(ticker, stock) {
-  if (!KEYS.twelveData) { stock.sources.twelveData = "NO_KEY"; return; }
+  if (!KEYS.twelveData) { stock.sources.twelveData = "BRAK KLUCZA"; return; }
   const symbol = ticker.replace(/\.WA$/i, "") + ":GPW";
   const apikey = KEYS.twelveData;
   const endpoints = [
@@ -143,102 +149,99 @@ async function twelveDataGPW(ticker, stock) {
     ["ema", `https://api.twelvedata.com/ema?symbol=${encodeURIComponent(symbol)}&interval=1day&time_period=200&apikey=${apikey}`]
   ];
   for (const [kind, url] of endpoints) {
-    await limiterTwelve.wait();
+    await waitTwelve();
     const r = await fetchWithTimeout(url, {}, { source: `Twelve Data ${kind} ${ticker}` });
     stock.sources[`twelveData_${kind}`] = r.status;
-    if (!r.ok) { stock.errors.push(r.error || `Twelve Data ${kind}: missing data`); continue; }
-    if (kind === "quote") { stock.price = num(r.data?.close ?? r.data?.price); stock.changePercent = num(r.data?.percent_change); }
-    else if (kind === "rsi") stock.rsi14 = num(r.data?.values?.[0]?.rsi);
+    if (!r.ok) { stock.errors.push(`Twelve Data ${kind} ${ticker}: ${r.error || "brak danych"}`); continue; }
+    if (kind === "quote") {
+      stock.price = num(r.data?.close ?? r.data?.price);
+      stock.changePercent = num(r.data?.percent_change);
+    } else if (kind === "rsi") stock.rsi14 = num(r.data?.values?.[0]?.rsi);
     else stock.ema200 = num(r.data?.values?.[0]?.ema);
     await sleep(1000);
   }
-  if (stock.price !== null && stock.ema200 !== null) stock.aboveEma200 = stock.price > stock.ema200;
-  stock.sources.twelveData = "OK";
+  if (stock.price != null && stock.ema200 != null) stock.aboveEma200 = stock.price > stock.ema200;
+  stock.sources.twelveData = stock.price != null ? "OK" : "BRAK DANYCH";
 }
 
-// === Yahoo Finance: USD/PLN ===
 async function fetchUsdPln() {
-  const url = "https://query1.finance.yahoo.com/v8/finance/chart/USDPLN%3DX?range=1d&interval=1d";
-  const r = await fetchWithTimeout(url, {}, { source: "Yahoo Finance USD/PLN" });
+  const r = await fetchWithTimeout("https://query1.finance.yahoo.com/v8/finance/chart/USDPLN%3DX?range=1d&interval=1d", {}, { source: "Yahoo Finance USD/PLN" });
   if (!r.ok) return null;
   const root = r.data?.chart?.result?.[0];
   if (!root) return null;
   return num(root.meta?.regularMarketPrice);
 }
-
-// === Zapis do Firebase (podwęzeł market_data) ===
+// ============================ Zapis + main ============================
 async function saveToFirebase(payload) {
-  const url = `${DB}${FIREBASE_PATH}.json`;
+  const url = `${DB}${FIREBASE_NODE}.json`;
   const resp = await fetch(url, {
     method: "PUT",
-    headers: { "Content-Type": "application/json", "Authorization": `Bearer ${FIREBASE_TOKEN}` },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
   const text = await resp.text();
   if (!resp.ok) {
-    console.error(`❌ Firebase zapis nieudany: HTTP ${resp.status}`);
+    console.error(`❌ Firebase zapis danych rynkowych nieudany: HTTP ${resp.status}`);
     console.error(`   Endpoint: ${url}`);
     console.error(`   Odpowiedź: ${text}`);
     process.exit(1);
   }
-  console.log(`✅ Zapisano dane rynkowe do Firebase (${FIREBASE_PATH}), wynik: OK`);
+  console.log(`✅ Zapisano dane rynkowe do Firebase (${FIREBASE_NODE}), wynik: OK`);
 }
 
 async function main() {
   console.log("🚀 Dividend Hub — Market Data — rozpoczęcie");
-  console.log(`   🔢 Aktywne: USA=${ACTIVE_USA.length} GPW=${ACTIVE_GPW.length} razem=${ACTIVE_USA.length + ACTIVE_GPW.length}`);
-  console.log(`   ⏱️  Limit czasu: ${Math.round(GLOBAL_TIMEOUT_MS/60000)} min`);
+  console.log(`   🔢 Instrumenty: ${ACTIVE_INSTRUMENTS.length} (GPW=${tickersByMarket('GPW').length}, USA=${tickersByMarket('USA').length})`);
+  console.log(`   ⏱️  Limit czasu: ${Math.round(GLOBAL_TIMEOUT_MS / 60000)} min`);
 
   if (!DB) throw new Error("Brak FIREBASE_DB_URL");
 
   const stocks = {};
   const providerStatus = {};
 
-  // --- USA z Finnhub ---
-  console.log(`🇺🇸 USA: Finnhub quote — ${ACTIVE_USA.length} spółek`);
-  for (const ticker of ACTIVE_USA) {
+  for (const instr of ACTIVE_INSTRUMENTS) {
     checkGlobalTimeout();
-    const s = blankStock(ticker, "USA", "USD");
-    await finnhubQuote(ticker, s);
-    stocks[firebaseKey(ticker)] = s;
-    await sleep(1200); // Finnhub ~60/min = co 1s
+    const s = blankStock(instr.ticker, instr.market, instr.currency);
+    await yahooFinance(instr.ticker, s);
+    await sleep(700);
+    if (instr.market === "USA") {
+      await finnhubQuote(instr.ticker, s);
+      await sleep(700);
+    } else {
+      await twelveDataGPW(instr.ticker, s);
+    }
+    const key = KEY_MAP.firebaseKey(instr.ticker);
+    stocks[key] = s;
+    await sleep(500);
   }
-  providerStatus.finnhub = KEYS.finnhub ? "OK" : "NO_KEY";
-  console.log(`   ✅ Finnhub USA zakończone`);
 
-  // --- GPW z Twelve Data ---
-  console.log(`🇵🇱 GPW: Twelve Data quote+RSI14+EMA200 — ${ACTIVE_GPW.length} spółek`);
-  for (const ticker of ACTIVE_GPW) {
-    checkGlobalTimeout();
-    const s = blankStock(ticker, "GPW", "PLN");
-    await twelveDataGPW(ticker, s);
-    stocks[firebaseKey(ticker)] = s;
-  }
-  providerStatus.twelveData = KEYS.twelveData ? "OK" : "NO_KEY";
-  console.log(`   ✅ Twelve Data GPW zakończone`);
+  providerStatus.yahooFinance = "OK";
+  providerStatus.finnhub = KEYS.finnhub ? "AKTYWNE" : "BRAK KLUCZA";
+  providerStatus.twelveData = KEYS.twelveData ? "AKTYWNE" : "BRAK KLUCZA";
 
-  // --- USD/PLN ---
-  console.log("💱 USD/PLN: Yahoo Finance");
   const fxRate = await fetchUsdPln();
-  providerStatus.yahooFinance = fxRate != null ? "OK" : "ERR";
-  console.log(`   💱 Kurs USD/PLN: ${fxRate ?? "brak danych"}`);
+  const fxOk = fxRate != null;
+  stocks[FX_KEY] = {
+    ticker: "USD/PLN", market: "FX", currency: "PLN", price: fxRate,
+    sources: { yahooFinance: fxOk ? "OK" : "BŁĄD" },
+    errors: fxOk ? [] : ["Brak kursu USD/PLN"],
+    updatedAt: new Date().toISOString()
+  };
 
   const payload = {
     stocks,
     fxRate,
-    fxUpdatedAt: fxRate ? new Date().toISOString() : null,
+    fxUpdatedAt: fxOk ? new Date().toISOString() : null,
     providerStatus,
     lastRun: new Date().toISOString(),
-    activeCount: { usa: ACTIVE_USA.length, gpw: ACTIVE_GPW.length, total: ACTIVE_USA.length + ACTIVE_GPW.length },
-    sources: {
-      finnhub: !!KEYS.finnhub,
-      twelveData: !!KEYS.twelveData,
-      yahooFinance: true
-    }
+    activeCount: { usa: tickersByMarket('USA').length, gpw: tickersByMarket('GPW').length, total: ACTIVE_INSTRUMENTS.length },
+    sources: { finnhub: !!KEYS.finnhub, twelveData: !!KEYS.twelveData, yahooFinance: true }
   };
+  payload[FX_KEY] = stocks[FX_KEY]; // getFxRate() w frontencie czyta marketData['_FX_USD_PLN'].price
 
   await saveToFirebase(payload);
-  console.log(`🏁 Market Data — zakończenie (czas: ${Math.round((Date.now()-globalStart)/1000)}s)`);
+  const withPrice = Object.values(stocks).filter(s => s.price != null).length;
+  console.log(`🏁 Market Data — zakończenie: ${withPrice}/${ACTIVE_INSTRUMENTS.length} instrumentów z ceną (czas: ${Math.round((Date.now() - globalStart) / 1000)}s)`);
 }
 
 main().catch(e => {

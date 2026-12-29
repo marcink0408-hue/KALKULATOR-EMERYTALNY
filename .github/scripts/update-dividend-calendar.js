@@ -1,11 +1,13 @@
-﻿/**
- * Dividend Hub — Kalendarz dywidendowy (calendar)
- * Źródła: Alpha Vantage + FMP (USA), Yahoo Finance (GPW+USA)
- * Zapisuje do: /kalkulator_emerytalny_dane_rynkowe/dividend_hub/calendar
- * Codziennie z rotacją tickerów.
- */
+// ============================================================
+// Dividend Hub — Kalendarz dywidendowy (calendar)
+// Źródła: Alpha Vantage + FMP (USA), Yahoo Finance (GPW+USA)
+// Zapisuje do: /kalkulator_emerytalny_dane_rynkowe/dividend_hub/calendar
+// Używa wspólnej listy 18 instrumentów kalkulatora.
+// ============================================================
 const fs = require("node:fs");
 const path = require("node:path");
+const { buildKeyMap } = require("./firebase-key.js");
+const { ACTIVE_INSTRUMENTS, tickersByMarket } = require("./instruments.js");
 
 const DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
 const FIREBASE_TOKEN = process.env.FIREBASE_TOKEN || "";
@@ -13,24 +15,20 @@ const KEYS = {
   alphaVantage: process.env.ALPHAVANTAGE_API_KEY || "",
   fmp: process.env.FMP_API_KEY || ""
 };
-
-const ACTIVE_USA = ["CVX","MDT","NEE","PG","MCD","KO","JNJ","ABBV","ABT","XOM","ADP","PEP"];
-const ACTIVE_GPW = ["NEU.WA","ACP.WA","ABS.WA","BDX.WA","ASE.WA","KTY.WA","DOM.WA","GPW.WA","PKO.WA","PEO.WA","PZU.WA","KGH.WA"];
-const ALL_ACTIVE = [...ACTIVE_USA, ...ACTIVE_GPW];
+const FIREBASE_PATH = "/kalkulator_emerytalny_dane_rynkowe/dividend_hub/calendar";
 
 const HTTP_TIMEOUT_MS = 20000;
 const MAX_RETRIES = 3;
 const RETRY_BASE_MS = 3000;
 const GLOBAL_TIMEOUT_MS = 40 * 60 * 1000;
-const FIREBASE_PATH = "/kalkulator_emerytalny_dane_rynkowe/dividend_hub/calendar";
+
+if (!DB) { console.error("❌ Brak FIREBASE_DB_URL"); process.exit(1); }
 
 const globalStart = Date.now();
-function checkGlobalTimeout() {
-  if (Date.now() - globalStart > GLOBAL_TIMEOUT_MS) throw new Error("GLOBAL_TIMEOUT: przekroczono limit czasu skryptu");
-}
+function checkGlobalTimeout() { if (Date.now() - globalStart > GLOBAL_TIMEOUT_MS) throw new Error("GLOBAL_TIMEOUT: przekroczono limit czasu skryptu"); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-function iso(d){ return d.toISOString().slice(0,10); }
-const DAY_MS = 24*60*60*1000;
+function iso(d) { return d.toISOString().slice(0, 10); }
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function fetchWithTimeout(url, headers = {}, opts = {}) {
   const source = opts.source || url;
@@ -54,15 +52,11 @@ async function fetchWithTimeout(url, headers = {}, opts = {}) {
         }
         return { ok: false, status: response.status, error: `${source} HTTP ${response.status}`, data };
       }
-      if ([401,402,403].includes(response.status)) {
-        console.error(`   ⛔ ${source}: HTTP ${response.status} – brak uprawnień. Pomijam.`);
-        return { ok: false, status: response.status, error: `${source} HTTP ${response.status}`, data };
-      }
       if (!response.ok) return { ok: false, status: response.status, error: `${source} HTTP ${response.status}`, data };
       return { ok: true, status: response.status, data };
     } catch (e) {
       lastErr = e;
-      if (e.name === "AbortError") return { ok: false, status: 0, error: `${source}: timeout`, data: null };
+      if (e.name === "AbortError") return { ok: false, status: 0, error: `${source}: timeout po ${HTTP_TIMEOUT_MS}ms`, data: null };
       if (attempt < MAX_RETRIES) { await sleep(RETRY_BASE_MS * (attempt + 1)); continue; }
       return { ok: false, status: 0, error: `${source}: ${e.message}`, data: null };
     } finally { clearTimeout(timer); }
@@ -71,7 +65,10 @@ async function fetchWithTimeout(url, headers = {}, opts = {}) {
 }
 
 function firebaseKey(ticker) {
-  return String(ticker).replace(/\./g, "_").replace(/[.#$[\]]/g, "_").replace(/[^A-Za-z0-9_-]/g, "_").replace(/_+/g, "_") || "unknown";
+  return String(ticker)
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[.#$\[\]\/]/g, "_").replace(/[^A-Za-z0-9_-]/g, "_").replace(/_+/g, "_")
+    .replace(/^[_\s]+|[_\s]+$/g, "") || "unknown";
 }
 function num(v) {
   if (v === null || v === undefined || v === "" || v === "None") return null;
@@ -79,7 +76,11 @@ function num(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-// === Alpha Vantage: USA dywidendy (z rotacją, max 10 dziennie) ===
+const ACTIVE_USA = tickersByMarket("USA");
+const ACTIVE_GPW = tickersByMarket("GPW");
+const ALL_ACTIVE = [...ACTIVE_USA, ...ACTIVE_GPW];
+const KEY_MAP = buildKeyMap(ALL_ACTIVE);
+// === Alpha Vantage: USA dywidendy (z rotacją, max 10 dziennie) ====
 async function alphaVantageDividends(ticker, log = true) {
   if (!KEYS.alphaVantage) return [];
   const url = `https://www.alphavantage.co/query?function=DIVIDENDS&symbol=${encodeURIComponent(ticker)}&apikey=${KEYS.alphaVantage}`;
@@ -88,7 +89,7 @@ async function alphaVantageDividends(ticker, log = true) {
     if (log) console.log(`   [AlphaV div] ${ticker}: ${r.error || r.data?.Note || "brak danych"}`);
     return [];
   }
-  const rows = r.data.data.filter(x => x.ex_dividend_date).sort((a,b) => b.ex_dividend_date.localeCompare(a.ex_dividend_date));
+  const rows = r.data.data.filter(x => x.ex_dividend_date).sort((a, b) => b.ex_dividend_date.localeCompare(a.ex_dividend_date));
   return rows.map(x => ({
     ticker, name: ticker, market: "USA",
     dividendAmount: num(x.amount), currency: "USD",
@@ -98,7 +99,7 @@ async function alphaVantageDividends(ticker, log = true) {
   }));
 }
 
-// === FMP: USA dywidendy ===
+// === FMP: USA dywidendy ====
 async function fmpDividends(ticker, log = true) {
   if (!KEYS.fmp) return [];
   const url = `https://financialmodelingprep.com/stable/dividends?symbol=${encodeURIComponent(ticker)}&apikey=${KEYS.fmp}`;
@@ -107,7 +108,7 @@ async function fmpDividends(ticker, log = true) {
     if (log) console.log(`   [FMP div] ${ticker}: ${r.error || "brak danych"}`);
     return [];
   }
-  const sorted = r.data.filter(x => x.date).sort((a,b) => b.date.localeCompare(a.date));
+  const sorted = r.data.filter(x => x.date).sort((a, b) => b.date.localeCompare(a.date));
   return sorted.map(x => ({
     ticker, name: ticker, market: "USA",
     dividendAmount: num(x.dividend ?? x.adjDividend), currency: "USD",
@@ -116,8 +117,7 @@ async function fmpDividends(ticker, log = true) {
     source: "FMP Dividends", retrievedAt: new Date().toISOString()
   }));
 }
-
-// === Yahoo Finance: GPW+USA dywidendy ===
+// === Yahoo Finance: GPW+USA dywidendy ====
 async function yahooDividends(ticker, log = true) {
   const yahooTicker = ticker.includes(".WA") ? ticker : ticker;
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooTicker)}?range=5y&interval=1d&events=div`;
@@ -125,11 +125,11 @@ async function yahooDividends(ticker, log = true) {
   if (!r.ok) { if (log) console.log(`   [Yahoo div] ${ticker}: ${r.error}`); return []; }
   const root = r.data?.chart?.result?.[0];
   if (!root) { if (log) console.log(`   [Yahoo div] ${ticker}: empty result`); return []; }
-  const events = Object.values(root.events?.dividends || {}).sort((a,b) => b.date - a.date);
+  const events = Object.values(root.events?.dividends || {}).sort((a, b) => b.date - a.date);
   return events.map(e => ({
     ticker, name: ticker, market: ticker.includes(".WA") ? "GPW" : "USA",
     dividendAmount: num(e.amount), currency: ticker.includes(".WA") ? "PLN" : "USD",
-    exDividendDate: new Date(e.date * 1000).toISOString().slice(0,10),
+    exDividendDate: new Date(e.date * 1000).toISOString().slice(0, 10),
     paymentDate: null, recordDate: null, dividendYield: null, status: "wypłacona",
     source: "Yahoo Finance", retrievedAt: new Date().toISOString()
   }));
@@ -161,42 +161,40 @@ async function saveToFirebase(payload) {
   }
   console.log(`✅ Zapisano kalendarz dywidend do Firebase (${FIREBASE_PATH}), wynik: OK`);
 }
-
 async function main() {
   console.log("🚀 Dividend Hub — Dividend Calendar — rozpoczęcie");
   console.log(`   🔢 Aktywne: USA=${ACTIVE_USA.length} GPW=${ACTIVE_GPW.length} razem=${ALL_ACTIVE.length}`);
-  console.log(`   ⏱️  Limit czasu: ${Math.round(GLOBAL_TIMEOUT_MS/60000)} min`);
+  console.log(`   ⏱️  Limit czasu: ${Math.round(GLOBAL_TIMEOUT_MS / 60000)} min`);
 
   if (!DB) throw new Error("Brak FIREBASE_DB_URL");
 
   const events = [];
-  const providerStatus = { alphaVantage: KEYS.alphaVantage ? "OK" : "NO_KEY", fmp: KEYS.fmp ? "OK" : "NO_KEY", yahooFinance: "OK" };
+  const providerStatus = { alphaVantage: KEYS.alphaVantage ? "AKTYWNE" : "BRAK KLUCZA", fmp: KEYS.fmp ? "AKTYWNE" : "BRAK KLUCZA", yahooFinance: "AKTYWNE" };
   let avUsed = 0;
+  let avOk = false, fmpOk = false;
 
   const today = new Date();
   const from = iso(new Date(Date.now() - DAY_MS * 30));
   const to = iso(new Date(Date.now() + DAY_MS * 90));
 
-  // Rotacja Alpha Vantage: maksymalnie 10 zapytań dziennie
-  const avTickers = ACTIVE_USA.slice(); // rotacja - w produkcji można użyć daty do rotacji
   const avLimit = 10;
-
   console.log("🇺🇸 USA: dywidendy z Alpha Vantage + FMP");
   for (const ticker of ACTIVE_USA) {
     checkGlobalTimeout();
-    // Alpha Vantage z rotacją
     if (avUsed < avLimit) {
       const ev = await alphaVantageDividends(ticker, false);
       events.push(...ev);
-      avUsed += ev.length > 0 ? 1 : 0;
-      await sleep(12000); // Alpha Vantage ~25/dzien = co 12s bezpiecznie
+      if (ev.length > 0) { avUsed += 1; avOk = true; }
+      await sleep(12000);
     }
-    // FMP
     const ev2 = await fmpDividends(ticker, false);
     events.push(...ev2);
+    if (ev2.length > 0) fmpOk = true;
     await sleep(1000);
   }
   console.log(`   ✅ USA zakończone: ${events.length} wydarzeń`);
+  providerStatus.alphaVantage = KEYS.alphaVantage ? (avOk ? "OK" : "BRAK DANYCH") : "BRAK KLUCZA";
+  providerStatus.fmp = KEYS.fmp ? (fmpOk ? "OK" : "BRAK DANYCH") : "BRAK KLUCZA";
 
   console.log("🇵🇱 GPW: dywidendy z Yahoo Finance");
   for (const ticker of ACTIVE_GPW) {
@@ -207,7 +205,7 @@ async function main() {
   }
   console.log(`   ✅ GPW zakończone`);
 
-  // Dodaj eventId i deduplikuj
+  // Deduplikuj
   const seen = new Set();
   const uniqueEvents = [];
   for (const e of events) {
@@ -220,7 +218,7 @@ async function main() {
 
   const payload = {
     calendar: uniqueEvents,
-    calendarCounts: { total: uniqueEvents.length, alphaVantage: avUsed, fmp: KEYS.fmp ? 1 : 0, yahooFinance: 1 },
+    calendarCounts: { total: uniqueEvents.length, alphaVantage: avUsed, fmp: fmpOk ? 1 : 0, yahooFinance: 1 },
     providerStatus,
     lastRun: new Date().toISOString(),
     dateRange: { from, to },
