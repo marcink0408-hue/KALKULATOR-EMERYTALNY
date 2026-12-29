@@ -4243,6 +4243,11 @@ function renderPortfolioCharts(){
   document.getElementById('chartsKpi').innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Wartość portfela: <b>'+portfolioValue.toFixed(2)+' '+portCur+'</b> | Wpłacony kapitał: <b>'+investedTotal.toFixed(2)+' '+portCur+'</b> | Zysk/strata: <b>'+((marketVal-invested)>=0?'+':'')+(marketVal-invested).toFixed(2)+' '+portCur+'</b> | Dyw. brutto: <b>'+divGross.toFixed(2)+'</b> | Dyw. netto: <b>'+divNet.toFixed(2)+'</b> | Stopa dyw. portfela: <b>'+portfolioYield.toFixed(2)+'%</b>';
 }
 /* ================== ANALIZA FUNDAMENTALNA ================== */
+// Konwersja tickera na bezpieczny klucz Firebase (kropki → podkreślniki)
+window.firebaseKey = function(ticker) {
+  return ticker.replace(/\./g, '_');
+};
+
 window.fundData = {};
 window.fundLastUpdated = null;
 window.fundTab = function(tab){
@@ -4280,26 +4285,46 @@ function fundSetStatus(main, detail){
 function fundRenderStatus(){
   const data = window.fundData || {};
   const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const last = data._lastUpdated || '—';
-  $('fundLastUpdate').textContent = last? new Date(last).toLocaleString('pl-PL'):'—';
+  const last = data._lastUpdated || null;
+  // Bezpieczne formatowanie daty – eliminuje "Invalid Date"
+  let lastDisplay = '—';
+  if (last) {
+    const d = new Date(last);
+    if (!isNaN(d.getTime())) lastDisplay = d.toLocaleString('pl-PL');
+  }
+  $('fundLastUpdate').textContent = lastDisplay;
+  window.fundLastUpdated = last;
   let ok=0, part=0, fail=0;
+  let hasYahoo = false, hasSec = false;
   keys.forEach(k=>{
     const r=data[k];
     if(r.status==='ANALIZA UKOŃCZONA') ok++;
     else if(r.status==='ANALIZA NIEPEŁNA') part++;
     else fail++;
+    if(r.sources && r.sources.some(s=>s.includes('Yahoo Finance'))) hasYahoo = true;
+    if(r.sources && r.sources.some(s=>s.includes('SEC EDGAR'))) hasSec = true;
   });
   $('fundCountOk').textContent = ok;
   $('fundCountPartial').textContent = part;
   $('fundCountFail').textContent = fail;
-  $('fundSrcYahoo').textContent = 'AKTYWNE';
-  $('fundSrcSec').textContent = 'AKTYWNE (spółki USA)';
-  $('fundSrcFirebase').textContent = 'POŁĄCZONO';
+  // Źródła na podstawie rzeczywistych danych, nie statyczne
+  $('fundSrcYahoo').textContent = hasYahoo ? 'AKTYWNE' : 'BRAK DANYCH';
+  $('fundSrcYahoo').style.color = hasYahoo ? '#34d399' : '#f87171';
+  $('fundSrcSec').textContent = hasSec ? 'AKTYWNE (spółki USA)' : 'BRAK DANYCH';
+  $('fundSrcSec').style.color = hasSec ? '#34d399' : '#f87171';
+  if (keys.length > 0) {
+    $('fundSrcFirebase').textContent = 'POŁĄCZONO';
+    $('fundSrcFirebase').style.color = '#34d399';
+  } else {
+    $('fundSrcFirebase').textContent = 'BRAK DANYCH';
+    $('fundSrcFirebase').style.color = '#f87171';
+  }
   fundRenderOverview();
 }
 async function fundRunAnalysis(scope){
   const msg=$('fundActionMsg');
-  msg.textContent='⚠️ Analiza wszystkich spółek jest uruchamiana przez GitHub Actions (codziennie o 6:00 i 18:00 UTC). Użyj „Odśwież z Firebase” aby wczytać wyniki.';
+  const ghUrl = 'https://github.com/marcink0408-hue/KALKULATOR-EMERYTALNY/actions/workflows/update-fundamental-analysis.yml';
+  msg.innerHTML = '▶ Uruchom analizę w <a href="'+ghUrl+'" target="_blank" style="color:#3b82f6;text-decoration:underline">GitHub Actions (workflow_dispatch)</a> lub poczekaj na automatyczne uruchomienie (codziennie 6:00 i 18:00 UTC). Następnie kliknij „Odśwież z Firebase”.';
 }
 
 function fundRenderOverview(){
@@ -4307,7 +4332,7 @@ function fundRenderOverview(){
   const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
   const cont=$('fundContentOverview');
   if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic">Brak danych analizy fundamentalnej. Uruchom „Odśwież z Firebase”.</div>'; return; }
+  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Nie wykonano jeszcze analizy fundamentalnej. Uruchom analizę w GitHub Actions (link powyżej przy przycisku „Analizuj wszystkie spółki”), a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
   let html='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px">';
   keys.forEach(k=>{
     const r=data[k];
@@ -4522,7 +4547,7 @@ function fundShowReport(ticker){
   html+='<div style="margin-top:8px"><b>8. Źródła i kompletność:</b></div>';
   html+=`<div>Źródła: ${r.sources?r.sources.join(', '):'—'}</div>`;
   html+=`<div>Rynek: ${r.dataCompleteness.market?'TAK':'NIE'} | Finanse: ${r.dataCompleteness.financials?'TAK':'NIE'} | Wycena: ${r.dataCompleteness.valuation?'TAK':'NIE'} | Dywidendy: ${r.dataCompleteness.dividends?'TAK':'NIE'}</div>`;
-  html+='<div style="font-size:.68rem;color:var(--muted);margin-top:6px">Ostatnia analiza: '+(r.lastAnalyzed?new Date(r.lastAnalyzed).toLocaleString('pl-PL'):'—')+'</div>';
+  html+='<div style="font-size:.68rem;color:var(--muted);margin-top:6px">Ostatnia analiza: '+(function(){ if(!r.lastAnalyzed) return '—'; const d=new Date(r.lastAnalyzed); return isNaN(d.getTime())?'—':d.toLocaleString('pl-PL'); })()+'</div>';
   cont.innerHTML=html;
 }
 
@@ -4576,8 +4601,14 @@ function fundRenderDiagnostics(){
 function fundRenderHistory(){
   const cont=$('fundContentHistory');
   if(!cont) return;
+  // Bezpieczne formatowanie daty
+  let lastDisplay = 'brak danych';
+  if (window.fundLastUpdated) {
+    const d = new Date(window.fundLastUpdated);
+    if (!isNaN(d.getTime())) lastDisplay = d.toLocaleString('pl-PL');
+  }
   cont.innerHTML='<div style="margin-top:8px"><b>Historia analiz i zmian ocen:</b></div>'+
-    '<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">Historia jest przechowywana w Firebase i wyświetlana po każdej aktualizacji. Obecnie dostępna jest ostatnia analiza z '+ (window.fundLastUpdated? new Date(window.fundLastUpdated).toLocaleString('pl-PL'):'brak danych')+'.</div>'+
+    '<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">Historia jest przechowywana w Firebase i wyświetlana po każdej aktualizacji. Obecnie dostępna jest ostatnia analiza z '+ lastDisplay +'.</div>'+
     '<div style="margin-top:8px">Pełna historia zmian ocen będzie dostępna po kolejnych cyklach aktualizacji GitHub Actions.</div>';
 }
 </script>
