@@ -3,8 +3,6 @@
 // Pobiera listę spółek i zapisuje do Firebase
 // ============================================================
 
-require('dotenv').config();
-
 const fs = require('fs');
 const path = require('path');
 const fetch = require('node-fetch');
