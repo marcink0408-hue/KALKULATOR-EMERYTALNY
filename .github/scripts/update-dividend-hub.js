@@ -16,12 +16,15 @@ const KEYS = {
   finnhub: process.env.FINNHUB_API_KEY || "",
   twelveData: process.env.TWELVEDATA_API_KEY || "",
   fmp: process.env.FMP_API_KEY || "",
-  alphaVantage: process.env.ALPHAVANTAGE_API_KEY || ""
+  alphaVantage: process.env.ALPHAVANTAGE_API_KEY || "",
+  eodhd: process.env.EODHD_API_KEY || ""
 };
 const CATALOG_PATH = path.join(__dirname, "..", "..", "dividend-ticker-catalog.json");
 const CATALOG = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const today = new Date().toISOString().slice(0, 10);
+const DAY_MS = 24 * 60 * 60 * 1000;
+function iso(d) { return d.toISOString().slice(0, 10); }
 
 function firebaseKey(value) {
   return String(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -134,9 +137,9 @@ async function twelveData(ticker, stock) {
 }
 async function eodhdCalendars() {
   const out = { earnings: [], ipo: [], splits: [] };
-  if (!KEYS.fmp) return out; // EODHD has no key in env; reuse FMP key placeholder if present
+  if (!KEYS.eodhd) return out;
   const base = "https://eodhd.com/api";
-  const apiKey = KEYS.fmp || "";
+  const apiKey = KEYS.eodhd || "";
   const from = iso(new Date(Date.now() - DAY_MS * 7));
   const to = iso(new Date(Date.now() + DAY_MS * 90));
   if (apiKey) {

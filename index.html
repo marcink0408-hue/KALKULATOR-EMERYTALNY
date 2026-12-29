@@ -5086,8 +5086,8 @@ function dividendHubRenderDiagnostics(){
     html+=`<tr><td><b>${r[0]}</b></td><td style="font-size:.66rem">${r[1]}</td><td style="color:${ok?'#34d399':'#f87171'};font-weight:600">${r[2]}</td><td style="font-size:.66rem">${r[3]}</td><td style="font-size:.66rem">${r[4]}</td><td style="font-size:.64rem;color:var(--muted)">${r[5]}</td></tr>`;
   });
   html+='</tbody></table>';
-  html+='<div style="margin-top:12px"><b>Podsumowanie:</b> USA '+counts.usa+' | GPW '+counts.gpw+' | Razem '+counts.total+' spółek. ';
-  html+='Kalendarz dywidend: '+calCounts.strefa+' (Strefa) + '+calCounts.fmp+' (FMP). Kalendarz IPO: '+calCounts.finnhubIpo+' (Finnhub) + '+(calCounts.eodhdIpo||0)+' (EODHD).';
+  html+='<div style="margin-top:12px"><b>Podsumowanie:</b> USA '+(counts.usa||0)+' | GPW '+(counts.gpw||0)+' | Razem '+(counts.total||0)+' spółek. ';
+  html+='Kalendarz dywidend: '+(calCounts.strefa||0)+' (Strefa) + '+(calCounts.fmp||0)+' (FMP). Kalendarz IPO: '+(calCounts.finnhubIpo||0)+' (Finnhub) + '+(calCounts.eodhdIpo||0)+' (EODHD).';
   html+='</div>';
   html+='<div style="margin-top:8px;font-size:.66rem;color:var(--muted)">Uwaga: dane z cache oznaczają brak świeżego pobrania w tym cyklu. Brak klucza API = źródło niedostępne, nie sfałszowane dane.</div>';
   cont.innerHTML+=html;

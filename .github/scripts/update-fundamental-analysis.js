@@ -5,6 +5,9 @@
  * w węźle kalkulator_emerytalny_analiza_fundamentalna.
  */
 
+const fs = require("node:fs");
+const path = require("node:path");
+
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL || 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
 const FIREBASE_PATH = '/kalkulator_emerytalny_analiza_fundamentalna.json';
 const FIREBASE_HISTORY_PATH = '/kalkulator_emerytalny_analiza_historia.json';
@@ -21,26 +24,39 @@ function firebaseKey(ticker) {
   return ticker.replace(/\./g, '_');
 }
 
-const TICKER_INFO = [
-  { ticker: 'NEU.WA', name: 'Neuca', market: 'GPW', currency: 'PLN', sector: 'Farmacja' },
-  { ticker: 'ACP.WA', name: 'Asseco Poland', market: 'GPW', currency: 'PLN', sector: 'IT / oprogramowanie' },
-  { ticker: 'ABS.WA', name: 'Asseco Business Solutions', market: 'GPW', currency: 'PLN', sector: 'IT / oprogramowanie' },
-  { ticker: 'BDX.WA', name: 'Budimex', market: 'GPW', currency: 'PLN', sector: 'Budownictwo' },
-  { ticker: 'ASE.WA', name: 'Asseco SEE', market: 'GPW', currency: 'PLN', sector: 'IT / oprogramowanie' },
-  { ticker: 'KTY.WA', name: 'Grupa Kęty', market: 'GPW', currency: 'PLN', sector: 'Aluminium / opakowania' },
-  { ticker: 'DOM.WA', name: 'Dom Development', market: 'GPW', currency: 'PLN', sector: 'Deweloper' },
-  { ticker: 'GPW.WA', name: 'Giełda Papierów Wartościowych', market: 'GPW', currency: 'PLN', sector: 'Finanse / giełda' },
-  { ticker: 'CVX', name: 'Chevron', market: 'USA', currency: 'USD', sector: 'Energia' },
-  { ticker: 'MDT', name: 'Medtronic', market: 'USA', currency: 'USD', sector: 'Opieka zdrowotna' },
-  { ticker: 'NEE', name: 'NextEra Energy', market: 'USA', currency: 'USD', sector: 'Energia odnawialna / utilities' },
-  { ticker: 'PG', name: 'Procter & Gamble', market: 'USA', currency: 'USD', sector: 'Produkty konsumpcyjne' },
-  { ticker: 'MCD', name: "McDonald's", market: 'USA', currency: 'USD', sector: 'Gastronomia / detal' },
-  { ticker: 'KO', name: 'Coca-Cola', market: 'USA', currency: 'USD', sector: 'Napoje' },
-  { ticker: 'JNJ', name: 'Johnson & Johnson', market: 'USA', currency: 'USD', sector: 'Opieka zdrowotna' },
-  { ticker: 'ABBV', name: 'AbbVie', market: 'USA', currency: 'USD', sector: 'Farmacja' },
-  { ticker: 'ABT', name: 'Abbott Laboratories', market: 'USA', currency: 'USD', sector: 'Opieka zdrowotna' },
-  { ticker: 'XOM', name: 'ExxonMobil', market: 'USA', currency: 'USD', sector: 'Energia' }
-];
+const CATALOG_PATH = path.join(__dirname, "..", "..", "dividend-ticker-catalog.json");
+const CATALOG = JSON.parse(fs.readFileSync(CATALOG_PATH, "utf8"));
+
+const NAME_MAP = { 'PKO.WA': 'PKO Bank Polski', 'PEO.WA': 'PEO', 'SPL.WA': 'SPL', 'ING.WA': 'Ing Bank Śląski', 'MBK.WA': 'mBank', 'BHW.WA': 'Budimex', 'ALR.WA': 'Alior Bank', 'PZU.WA': 'PZU', 'GPW.WA': 'Giełda Papierów Wartościowych', 'KRU.WA': 'Kruk', 'XTB.WA': 'XTB', 'PKN.WA': 'PKN Orlen', 'KGH.WA': 'KGHM', 'JSW.WA': 'Jastrzębska Spółka Węglowa', 'PGE.WA': 'PGE', 'TPE.WA': 'Tauron', 'ENA.WA': 'Energa', 'BDX.WA': 'Budimex', 'KTY.WA': 'Grupa Kęty', 'ATG.WA': 'Auto Partner', 'SNT.WA': 'Global Cosmed', 'LWB.WA': 'Lubelski Węgiel', 'APR.WA': 'Apr', 'AMC.WA': 'AMC', 'FOR.WA': 'Forte', 'STX.WA': 'SPL', 'DNP.WA': 'DNP', 'LPP.WA': 'LPP', 'EURO.WA': 'Eurocash', 'ACP.WA': 'Asseco Poland', 'CMR.WA': 'CMR', '11B.WA': '11 Bit Studios', 'PLAYWAY.WA': 'Playway', 'TXT.WA': 'Textil', 'OPL.WA': 'Oponeo', 'CPS.WA': 'CPS', 'WPL.WA': 'WPL', 'NEU.WA': 'Neuca', 'DOM.WA': 'Dom Development', 'ATD.WA': 'Atal', 'DVL.WA': 'Develia', 'ECH.WA': 'ECHO Investment', 'AMB.WA': 'Ambra', 'SNK.WA': 'Sanok', 'WWL.WA': 'WWL', 'MNC.WA': 'mBank', 'PCR.WA': 'Polpharma', 'TOR.WA': 'Torpol', 'RBW.WA': 'Robyg', 'VOT.WA': 'Voteam', 'CVX': 'Chevron', 'MDT': 'Medtronic', 'NEE': 'NextEra Energy', 'PG': 'Procter & Gamble', 'MCD': "McDonald's", 'KO': 'Coca-Cola', 'JNJ': 'Johnson & Johnson', 'ABBV': 'AbbVie', 'ABT': 'Abbott Laboratories', 'XOM': 'ExxonMobil', 'AAPL': 'Apple', 'ADM': 'Archer Daniels Midland', 'ADP': 'Automatic Data Processing', 'AFL': 'Aflac', 'AMGN': 'Amgen', 'APD': 'Air Products', 'AVY': 'Avery Dennison', 'BDX': 'Becton Dickinson', 'BEN': 'Franklin Resources', 'BF-B': 'Brown-Forman', 'CAH': 'Cardinal Health', 'CAT': 'Caterpillar', 'CB': 'Chubb', 'CHD': 'Church & Dwight', 'CHRW': 'C.H. Robinson', 'CINF': 'Cincinnati Financial', 'CL': 'Colgate-Palmolive', 'CLX': 'Clorox', 'CSCO': 'Cisco', 'CTAS': 'Cintas', 'DOV': 'Dover', 'ECL': 'Ecolab', 'ED': 'Consolidated Edison', 'EMR': 'Emerson Electric', 'ESS': 'Essex Property Trust', 'EXPD': 'Expeditors International', 'FAST': 'Fastenal', 'FRT': 'Federal Realty', 'GD': 'General Dynamics', 'GPC': 'Genuine Parts', 'GWW': 'W.W. Grainger', 'HRL': 'Hormel Foods', 'IBM': 'IBM', 'ITW': 'Illinois Tool Works', 'KMB': 'Kimberly-Clark', 'LEG': 'Leggett & Platt', 'LIN': 'Linde', 'LOW': "Lowe's", 'MKC': 'McCormick', 'MMM': '3M', 'MO': 'Altria', 'NUE': 'Nucor', 'O': 'Realty Income', 'PEP': 'PepsiCo', 'PNR': 'Pentair', 'PPG': 'PPG Industries', 'ROP': 'Roper Technologies', 'SHW': 'Sherwin-Williams', 'SJM': 'J.M. Smucker', 'SO': 'Southern Company', 'SPGI': 'S&P Global', 'SWK': 'Stanley Black & Decker', 'SYY': 'Sysco', 'TGT': 'Target', 'TROW': 'T. Rowe Price', 'WMT': 'Walmart' };
+const SECTOR_MAP = { 'PKO.WA': 'Bankowość', 'PEO.WA': 'Energia', 'SPL.WA': 'Spółdzielczość', 'ING.WA': 'Bankowość', 'MBK.WA': 'Bankowość', 'BHW.WA': 'Budownictwo', 'ALR.WA': 'Bankowość', 'PZU.WA': 'Ubezpieczenia', 'GPW.WA': 'Finanse / giełda', 'KRU.WA': 'Finanse', 'XTB.WA': 'Finanse', 'PKN.WA': 'Ropa naftowa', 'KGH.WA': 'Górnictwo', 'JSW.WA': 'Węgiel', 'PGE.WA': 'Energetyka', 'TPE.WA': 'Energetyka', 'ENA.WA': 'Energetyka', 'BDX.WA': 'Budownictwo', 'KTY.WA': 'Aluminium / opakowania', 'ATG.WA': 'Handel', 'SNT.WA': 'Farmacja', 'LWB.WA': 'Węgiel', 'APR.WA': 'Handel', 'AMC.WA': 'Rozrywka', 'FOR.WA': 'Meble', 'STX.WA': 'Spółdzielczość', 'DNP.WA': 'Nieruchomości', 'LPP.WA': 'Odzież', 'EURO.WA': 'Handel', 'ACP.WA': 'IT / oprogramowanie', 'CMR.WA': 'Produkcja', '11B.WA': 'Gry wideo', 'PLAYWAY.WA': 'Gry wideo', 'TXT.WA': 'Handel', 'OPL.WA': 'Handel', 'CPS.WA': 'Produkcja', 'WPL.WA': 'Produkcja', 'NEU.WA': 'Farmacja', 'DOM.WA': 'Deweloper', 'ATD.WA': 'Deweloper', 'DVL.WA': 'Deweloper', 'ECH.WA': 'Nieruchomości', 'AMB.WA': 'Nieruchomości', 'SNK.WA': 'Obuwie', 'WWL.WA': 'Produkcja', 'MNC.WA': 'Bankowość', 'PCR.WA': 'Farmacja', 'TOR.WA': 'Budownictwo', 'RBW.WA': 'Nieruchomości', 'VOT.WA': 'Technologia', 'CVX': 'Energia', 'MDT': 'Opieka zdrowotna', 'NEE': 'Energia odnawiana / utilities', 'PG': 'Produkty konsumpcyjne', 'MCD': 'Gastronomia / detal', 'KO': 'Napoje', 'JNJ': 'Opieka zdrowotna', 'ABBV': 'Farmacja', 'ABT': 'Opieka zdrowotna', 'XOM': 'Energia', 'AAPL': 'Technologia', 'ADM': 'Rolnictwo', 'ADP': 'Kadry i płace', 'AFL': 'Ubezpieczenia', 'AMGN': 'Biotech', 'APD': 'Chemia', 'AVY': 'Opakowania', 'BDX': 'Medycyna', 'BEN': 'Finanse', 'BF-B': 'Napoje', 'CAH': 'Farmacja', 'CAT': 'Maszyny', 'CB': 'Ubezpieczenia', 'CHD': 'Produkty konsumpcyjne', 'CHRW': 'Logistyka', 'CINF': 'Ubezpieczenia', 'CL': 'Produkty konsumpcyjne', 'CLX': 'Produkty gospodarcze', 'CSCO': 'Technologia', 'CTAS': 'Usługi biznesowe', 'DOV': 'Przemysł', 'ECL': 'Chemia', 'ED': 'Utilities', 'EMR': 'Automatyzacja', 'ESS': 'Nieruchomości', 'EXPD': 'Logistyka', 'FAST': 'Handel', 'FRT': 'Nieruchomości', 'GD': 'Obronność', 'GPC': 'Handel', 'GWW': 'Handel przemysłowy', 'HRL': 'Żywność', 'IBM': 'Technologia', 'ITW': 'Przemysł', 'KMB': 'Produkty higieniczne', 'LEG': 'Nieruchomości', 'LIN': 'Chemia', 'LOW': 'Handel detaliczny', 'MKC': 'Przyprawy', 'MMM': 'Przemysł', 'MO': 'Tytoń', 'NUE': 'Stal', 'O': 'Nieruchomości', 'PEP': 'Napoje / żywność', 'PNR': 'Inżynieria', 'PPG': 'Farby', 'ROP': 'Technologia', 'SHW': 'Farby', 'SJM': 'Żywność', 'SO': 'Utilities', 'SPGI': 'Finanse', 'SWK': 'Narzędzia', 'SYY': 'Żywność', 'TGT': 'Handel detaliczny', 'TROW': 'Finanse', 'WMT': 'Handel detaliczny' };
+
+const TICKER_INFO = (() => {
+  const catalog = [];
+  for (const t of CATALOG.gpw_proposed || []) {
+    catalog.push({ ticker: t, name: NAME_MAP[t] || t, market: 'GPW', currency: 'PLN', sector: SECTOR_MAP[t] || 'Inne' });
+  }
+  for (const t of [...(CATALOG.usa_fmp_proposed || []), ...(CATALOG.usa_other_aristocrats_proposed || [])]) {
+    catalog.push({ ticker: t, name: NAME_MAP[t] || t, market: 'USA', currency: 'USD', sector: SECTOR_MAP[t] || 'Inne' });
+  }
+  return catalog;
+})();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
