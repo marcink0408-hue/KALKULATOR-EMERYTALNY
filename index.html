@@ -87,6 +87,11 @@ window.firebaseReady = false;
 const FB_DB_URL = 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
 const FB_PATH = 'kalkulator_emerytalny_dane_rynkowe';
 
+// Udostępnij konfigurację Firebase globalnie, aby funkcje spoza modułu
+// (divRefreshCalendar, fundRefreshFromFirebase itp.) mogły z niej korzystać.
+window.FB_DB_URL = FB_DB_URL;
+window.FB_PATH = FB_PATH;
+
 function initFirebase() {
   try {
     if (typeof firebase !== 'undefined') {
@@ -4240,8 +4245,8 @@ window.fundTab = function(tab){
 };
 function fundInit(){ fundRefreshFromFirebase(); }
 async function fundRefreshFromFirebase(){
-  const url = FB_DB_URL + '/kalkulator_emerytalny_analiza_fundamentalna.json';
   try{
+    const url = FB_DB_URL + '/kalkulator_emerytalny_analiza_fundamentalna.json';
     const ctrl = new AbortController();
     const timeout = setTimeout(()=>ctrl.abort(), 10000);
     const res = await fetch(url, {signal: ctrl.signal, headers:{'Accept':'application/json'}});
