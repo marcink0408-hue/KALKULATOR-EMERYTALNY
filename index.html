@@ -3129,6 +3129,9 @@ function divRefreshCalendar() {
   const url = FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
   fetch(url, { headers: { 'Accept': 'application/json' } })
     .then(async res => {
+      if (res.status === 401) {
+        throw new Error('401_UNAUTHORIZED');
+      }
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     })
@@ -3150,7 +3153,14 @@ function divRefreshCalendar() {
     })
     .catch(err => {
       console.warn('Błąd kalendarza:', err.message);
-      if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+      if (err.message === '401_UNAUTHORIZED') {
+        if (statusEl) {
+          statusEl.textContent = '❌ Brak dostępu do kalendarza (401). Dodaj regułę odczytu dla węzła kalkulator_emerytalny_kalendarz_dywidendowy w Firebase Console.';
+          statusEl.style.color = 'var(--red)';
+        }
+      } else {
+        if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+      }
       if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
     });
 }
@@ -4251,6 +4261,7 @@ async function fundRefreshFromFirebase(){
     const timeout = setTimeout(()=>ctrl.abort(), 10000);
     const res = await fetch(url, {signal: ctrl.signal, headers:{'Accept':'application/json'}});
     clearTimeout(timeout);
+    if(res.status === 401){ fundSetStatus('BŁĄD FIREBASE', 'HTTP 401 — brak reguły odczytu dla węzła kalkulator_emerytalny_analiza_fundamentalna w Firebase Console.'); return; }
     if(!res.ok){ fundSetStatus('BŁĄD FIREBASE', 'HTTP '+res.status); return; }
     const data = await res.json() || {};
     window.fundData = data;

@@ -1,0 +1,30 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "marvel_album": {
+      ".read": true,
+      ".write": true
+    },
+    "kalkulator_emerytalny_warianty": {
+      ".read": true,
+      ".write": true
+    },
+    "kalkulator_media": {
+      ".read": true,
+      ".write": true
+    },
+    "kalkulator_emerytalny_dane_rynkowe": {
+      ".read": true,
+      ".write": true
+    },
+    "kalkulator_emerytalny_kalendarz_dywidendowy": {
+      ".read": true,
+      ".write": true
+    },
+    "kalkulator_emerytalny_analiza_fundamentalna": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}
