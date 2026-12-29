@@ -1,0 +1,36 @@
+name: Update Dividend Hub
+
+on:
+  schedule:
+    # UTC; daily rotation. Provider-specific quotas are enforced in the collector.
+    - cron: "30 4 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dividend-hub-update
+  cancel-in-progress: false
+
+jobs:
+  update-dividend-hub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Collect dividend and market data
+        env:
+          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+        run: node .github/scripts/update-dividend-hub.js

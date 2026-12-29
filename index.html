@@ -5001,6 +5001,64 @@ function fundRenderHistory(){
   html+='<div style="margin-top:8px"><b>Uwaga:</b> Historia jest zapisywana w osobnym węźle Firebase (kalkulator_emerytalny_analiza_historia) przy każdym uruchomieniu GitHub Actions. Poprzednie analizy nie są nadpisywane.</div>';
   cont.innerHTML=html;
 }
+
+/* ================== DIVIDEND HUB: ładowanie z Firebase ================== */
+window.dividendHub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null };
+async function dividendHubLoadFromFirebase(){
+  const url = FB_DB_URL + '/kalkulator_emerytalny_dane_rynkowe/dividend_hub.json';
+  try{
+    const ctrl = new AbortController();
+    const timeout = setTimeout(()=>ctrl.abort(), 10000);
+    const res = await fetch(url, {signal: ctrl.signal, headers:{'Accept':'application/json'}});
+    clearTimeout(timeout);
+    if(res.status===401){ console.warn('Dividend Hub Firebase 401'); window.dividendHub.meta = {error:'401'}; return; }
+    if(!res.ok){ console.warn('Dividend Hub Firebase HTTP '+res.status); return; }
+    const data = await res.json() || {};
+    window.dividendHub.stocks = data.stocks || {};
+    window.dividendHub.calendar = data.calendar || [];
+    window.dividendHub.calendarIpo = data.calendarIpo || [];
+    window.dividendHub.meta = data.meta || null;
+    window.dividendHub.lastUpdated = data.meta && data.meta.lastRun ? data.meta.lastRun : null;
+    dividendHubRenderDiagnostics();
+  }catch(e){ console.warn('Błąd ładowania Dividend Hub:', e.message); }
+}
+function dividendHubRenderDiagnostics(){
+  const cont=$('fundContentDiagnostics');
+  if(!cont) return;
+  const meta = window.dividendHub.meta || {};
+  const prov = meta.providerStatus || {};
+  const cov = meta.sourceCoverage || {};
+  const counts = meta.counts || {};
+  const calCounts = meta.calendarCounts || {};
+  let html='<div style="margin-top:8px"><b>Dividend Hub — źródła danych (rzeczywisty stan z Firebase):</b></div>';
+  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Źródło</th><th>Zakres danych</th><th>Status integracji</th><th>Ostatnie pobranie</th><th>Liczba rekordów</th><th>Limity / uwagi</th></tr></thead><tbody>';
+  const rows=[
+    ['Finnhub','Quote, Profile, Metrics, Financials, Recommendations, Peers, IPO Calendar', prov.finnhub||'BRAK KLUCZA', meta.lastRun?'TAK':'—', counts.usa||'—', '60 req/min (darmowy plan)'],
+    ['Twelve Data','Quote, RSI(14), EMA(200), Time Series (GPW)', prov.twelveData||'BRAK KLUCZA', meta.lastRun?'TAK':'—', counts.gpw||'—', '8 zapytań/min, dzienny limit kredytów'],
+    ['FMP','Dividends Calendar, Profile, Metrics, DCF (USA)', prov.fmpCalendar||'BRAK KLUCZA', meta.lastRun?'TAK':'—', (calCounts.fmp||0)+' kalendarz', 'Darmowy plan – ograniczone endpointy'],
+    ['Alpha Vantage','DIVIDENDS, OVERVIEW, dane fundamentalne (rotacja)', prov.alphaVantage||'BRAK KLUCZA', meta.lastRun?'TAK':'—', counts.usa||'—', '25 zapytań/dzień (darmowy)'],
+    ['EODHD','Kalendarze IPO, earnings, splits', prov.eodhd||'BRAK KLUCZA', meta.lastRun?'TAK':'—', (calCounts.eodhdIpo||0)+(calCounts.eodhdSplits||0), 'Wymaga klucza; endpointy darmowe częściowo'],
+    ['Strefa Inwestorów (GPW)','Kalendarz dywidend GPW (wszystkie spółki)', prov.strefaInwestorow||'—', meta.lastRun?'TAK':'—', (calCounts.strefa||0)+' wydarzeń', 'Publiczna strona, brak klucza API'],
+    ['Yahoo Finance','Historia cen, dywidendy, stopy (GPW+USA)', prov.yahooFinance||'—', meta.lastRun?'TAK':'—', counts.total||'—', 'Brak klucza, ograniczenia rate-limit'],
+    ['Firebase','Zapis do /kalkulator_emerytalny_dane_rynkowe/dividend_hub','Połączono', meta.lastRun?'TAK':'—', Object.keys(window.dividendHub.stocks||{}).length+' spółek', 'Tylko węzeł dividend_hub, bez nadpisywania']
+  ];
+  rows.forEach(r=>{
+    const ok = r[2]==='OK';
+    html+=`<tr><td><b>${r[0]}</b></td><td style="font-size:.66rem">${r[1]}</td><td style="color:${ok?'#34d399':'#f87171'};font-weight:600">${r[2]}</td><td style="font-size:.66rem">${r[3]}</td><td style="font-size:.66rem">${r[4]}</td><td style="font-size:.64rem;color:var(--muted)">${r[5]}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  html+='<div style="margin-top:12px"><b>Podsumowanie:</b> USA '+counts.usa+' | GPW '+counts.gpw+' | Razem '+counts.total+' spółek. ';
+  html+='Kalendarz dywidend: '+calCounts.strefa+' (Strefa) + '+calCounts.fmp+' (FMP). Kalendarz IPO: '+calCounts.finnhubIpo+' (Finnhub) + '+(calCounts.eodhdIpo||0)+' (EODHD).';
+  html+='</div>';
+  html+='<div style="margin-top:8px;font-size:.66rem;color:var(--muted)">Uwaga: dane z cache oznaczają brak świeżego pobrania w tym cyklu. Brak klucza API = źródło niedostępne, nie sfałszowane dane.</div>';
+  cont.innerHTML+=html;
+}
+/* Hook: ładuj Dividend Hub razem z analizą fundamentalną */
+const _fundInitOrig = window.fundInit;
+window.fundInit = async function(){
+  if(typeof _fundInitOrig==='function') _fundInitOrig();
+  await dividendHubLoadFromFirebase();
+};
 </script>
 <style>
 /* ===== NOWE SEKCJE: PORTFEL DYWIDENDOWY (rozszerzenie) ===== */
