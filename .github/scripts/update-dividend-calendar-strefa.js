@@ -1,7 +1,7 @@
-/**
- * Skrypt aktualizacji kalendarza dywidend GPW ze Strefy Inwestorów.
+﻿/**
+ * Skrypt aktualizacji kalendarza dywidend GPW ze Strefy InwestorĂłw.
  * Pobiera dane z https://strefainwestorow.pl/dane/dywidendy/2026
- * i zapisuje je do Firebase Realtime Database w węźle
+ * i zapisuje je do Firebase Realtime Database w wÄ™Ĺşle
  * kalkulator_emerytalny_kalendarz_dywidendowy.
  */
 
@@ -61,13 +61,13 @@ function safeFirebaseKey(ticker) {
 }
 
 async function fetchStrefa() {
-  console.log('🔄 Pobieranie kalendarza dywidend ze Strefy Inwestorów: ' + STREFA_URL);
+  console.log('đź”„ Pobieranie kalendarza dywidend ze Strefy InwestorĂłw: ' + STREFA_URL);
   const res = await fetch(STREFA_URL, { headers: HEADERS });
   if (!res.ok) {
-    throw new Error('HTTP ' + res.status + ' (' + res.statusText + ') przy pobieraniu Strefy Inwestorów');
+    throw new Error('HTTP ' + res.status + ' (' + res.statusText + ') przy pobieraniu Strefy InwestorĂłw');
   }
   const html = await res.text();
-  console.log('✅ Pobrano HTML Strefy Inwestorów, długość: ' + html.length + ' znaków');
+  console.log('âś… Pobrano HTML Strefy InwestorĂłw, dĹ‚ugoĹ›Ä‡: ' + html.length + ' znakĂłw');
   return html;
 }
 
@@ -81,11 +81,11 @@ function parseStrefaTable(html) {
     const thMatches = theadHtml.match(/<th[^>]*>([\s\S]*?)<\/th>/gi);
     if (thMatches && thMatches.length >= 4) {
       const headers = thMatches.map(th => cleanText(th).toLowerCase());
-      console.log('📋 Nagłówki kolumn (thead):', headers);
+      console.log('đź“‹ NagĹ‚Ăłwki kolumn (thead):', headers);
 
       const isDividendTable = headers.some(h =>
         h.includes('dystrybuc') || h.includes('dywidend') || h.includes('zakup') ||
-        h.includes('prawa') || h.includes('wypłat') || h.includes('spółka')
+        h.includes('prawa') || h.includes('wypĹ‚at') || h.includes('spĂłĹ‚ka')
       );
 
       if (isDividendTable) {
@@ -103,18 +103,18 @@ function parseStrefaTable(html) {
               for (let i = 0; i < headers.length && i < cells.length; i++) {
                 const key = headers[i];
                 let val = cells[i];
-                if (key.includes('data') || key.includes('dzień') || key.includes('termin')) {
+                if (key.includes('data') || key.includes('dzieĹ„') || key.includes('termin')) {
                   event[key] = val;
                   event[key + '_parsed'] = parsePLDate(val);
-                } else if (key.includes('dywidend') || key.includes('kwota') || key.includes('zł')) {
+                } else if (key.includes('dywidend') || key.includes('kwota') || key.includes('zĹ‚')) {
                   const parsed = parseAmount(val);
                   event.amount = parsed.amount != null ? parsed.amount : val;
                   event.currency = parsed.currency || 'PLN';
                 } else if (key.includes('stopa') || key.includes('%') || key.includes('yield')) {
                   event.dividendYield = parseYield(val);
-                } else if (key.includes('spółka') || key.includes('nazwa') || key.includes('emitent')) {
+                } else if (key.includes('spĂłĹ‚ka') || key.includes('nazwa') || key.includes('emitent')) {
                   event.name = val;
-                } else if (key.includes('ticker') || key.includes('skrót') || key.includes('symbol')) {
+                } else if (key.includes('ticker') || key.includes('skrĂłt') || key.includes('symbol')) {
                   event.ticker = val;
                 } else if (key.includes('rynek') || key.includes('gielda')) {
                   event.market = val;
@@ -127,7 +127,7 @@ function parseStrefaTable(html) {
               if (event.name || event.ticker) {
                 event.market = event.market || 'GPW';
                 event.currency = event.currency || 'PLN';
-                event.source = 'Strefa Inwestorów';
+                event.source = 'Strefa InwestorĂłw';
                 event.sourceUrl = STREFA_URL;
                 events.push(event);
               }
@@ -139,25 +139,33 @@ function parseStrefaTable(html) {
   }
 
   if (!tableFound) {
-    console.warn('⚠️ Nie znaleziono czytelnej tabeli dywidend w HTML Strefy Inwestorów');
+    console.warn('âš ď¸Ź Nie znaleziono czytelnej tabeli dywidend w HTML Strefy InwestorĂłw');
     const allTableMatches = html.match(/<table[^>]*>([\s\S]*?)<\/table>/gi);
-    console.log('📊 Znaleziono tabel w HTML:', allTableMatches ? allTableMatches.length : 0);
+    console.log('đź“Š Znaleziono tabel w HTML:', allTableMatches ? allTableMatches.length : 0);
   }
 
-  console.log('✅ Zsparsowano ' + events.length + ' wydarzeń dywidendowych ze Strefy Inwestorów');
+  console.log('âś… Zsparsowano ' + events.length + ' wydarzeĹ„ dywidendowych ze Strefy InwestorĂłw');
   return events;
 }
 
 async function main() {
   const runStartedAt = new Date().toISOString();
-  console.log('🔄 Rozpoczynanie aktualizacji kalendarza dywidend (Strefa Inwestorów) o ' + runStartedAt + '...');
+  console.log('đź”„ Rozpoczynanie aktualizacji kalendarza dywidend (Strefa InwestorĂłw) o ' + runStartedAt + '...');
 
   const status = {
     _lastUpdated: runStartedAt,
-    source: 'Strefa Inwestorów',
+    source: 'Strefa InwestorĂłw',
     sourceUrl: STREFA_URL,
     status: 'ROZPOCZETO',
-    eventsCount: 0,
+    totalEvents: 0,
+    sources: {
+      'Strefa InwestorĂłw': {
+        count: 0,
+        status: 'BRAK DANYCH',
+        lastRun: runStartedAt,
+        error: null
+      }
+    },
     errors: []
   };
 
@@ -167,11 +175,13 @@ async function main() {
 
     if (events.length === 0) {
       status.status = 'BRAK_DANYCH';
-      status.errors.push('Nie udało się sparsować żadnych wydarzeń z Strefy Inwestorów');
-      console.error('❌ ' + status.errors[0]);
+      status.errors.push('Nie udaĹ‚o siÄ™ sparsowaÄ‡ ĹĽadnych wydarzeĹ„ z Strefy InwestorĂłw');
+      console.error('âťŚ ' + status.errors[0]);
     } else {
       status.status = 'OK';
-      status.eventsCount = events.length;
+      status.totalEvents = events.length;
+    status.sources["Strefa InwestorĂłw"].count = events.length;
+    status.sources["Strefa InwestorĂłw"].status = events.length > 0 ? "OK" : "BRAK DANYCH";
     }
 
     const firebaseData = {};
@@ -182,7 +192,7 @@ async function main() {
       firebaseData[key] = { ...ev, _id: key, _ingestedAt: runStartedAt };
     });
     firebaseData._lastUpdated = runStartedAt;
-    firebaseData._source = 'Strefa Inwestorów';
+    firebaseData._source = 'Strefa InwestorĂłw';
     firebaseData._sourceUrl = STREFA_URL;
     firebaseData._eventCount = events.length;
 
@@ -194,33 +204,33 @@ async function main() {
 
     if (!putRes.ok) {
       const errText = await putRes.text();
-      throw new Error('Błąd zapisu Firebase: ' + putRes.status + ' ' + errText);
+      throw new Error('BĹ‚Ä…d zapisu Firebase: ' + putRes.status + ' ' + errText);
     }
 
-    console.log('✅ Kalendarz dywidend zapisany w Firebase (węzeł kalkulator_emerytalny_kalendarz_dywidendowy).');
-    console.log('📊 Liczba wydarzeń: ' + events.length);
+    console.log('âś… Kalendarz dywidend zapisany w Firebase (wÄ™zeĹ‚ kalkulator_emerytalny_kalendarz_dywidendowy).');
+    console.log('đź“Š Liczba wydarzeĹ„: ' + events.length);
 
-    status.errors = status.errors.filter(e => !e.includes('Nie udało się sparsować'));
+    status.errors = status.errors.filter(e => !e.includes('Nie udaĹ‚o siÄ™ sparsowaÄ‡'));
     const statusRes = await fetch(FIREBASE_DB_URL + FIREBASE_STATUS_PATH, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(status)
     });
     if (!statusRes.ok) {
-      console.warn('⚠️ Błąd zapisu statusu:', statusRes.status);
+      console.warn('âš ď¸Ź BĹ‚Ä…d zapisu statusu:', statusRes.status);
     } else {
-      console.log('✅ Status źródła zapisany w Firebase.');
+      console.log('âś… Status ĹşrĂłdĹ‚a zapisany w Firebase.');
     }
 
     const verifyRes = await fetch(FIREBASE_DB_URL + FIREBASE_CALENDAR_PATH, { headers: { 'Accept': 'application/json' } });
     if (verifyRes.ok) {
       const vd = await verifyRes.json();
       const savedKeys = Object.keys(vd || {}).filter(k => k.startsWith('ev_'));
-      console.log('🔍 Weryfikacja OK: ' + savedKeys.length + ' wydarzeń zapisanych w Firebase.');
+      console.log('đź”Ť Weryfikacja OK: ' + savedKeys.length + ' wydarzeĹ„ zapisanych w Firebase.');
     }
 
     events.forEach(ev => {
-      console.log('   • ' + (ev.ticker || '?') + ' | ' + (ev.name || '?') +
+      console.log('   â€˘ ' + (ev.ticker || '?') + ' | ' + (ev.name || '?') +
         ' | ostatni zakup: ' + (ev.lastPurchaseDate_parsed || ev.lastPurchaseDate || 'brak') +
         ' | cena: ' + (ev.amount != null ? ev.amount + ' ' + (ev.currency || 'PLN') : 'N/D'));
     });
@@ -228,7 +238,7 @@ async function main() {
   } catch (err) {
     status.status = 'BLAD';
     status.errors.push(err.message);
-    console.error('❌ Krytyczny błąd skryptu:', err.message);
+    console.error('âťŚ Krytyczny bĹ‚Ä…d skryptu:', err.message);
 
     try {
       await fetch(FIREBASE_DB_URL + FIREBASE_STATUS_PATH, {
@@ -236,13 +246,18 @@ async function main() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(status)
       });
-    } catch (e) { console.warn('⚠️ Nie można zapisać statusu błędu:', e.message); }
+    } catch (e) { console.warn('âš ď¸Ź Nie moĹĽna zapisaÄ‡ statusu bĹ‚Ä™du:', e.message); }
 
     process.exit(1);
   }
 }
 
 main().catch(err => {
-  console.error('❌ Nieobsłużony błąd:', err);
+  console.error('âťŚ NieobsĹ‚uĹĽony bĹ‚Ä…d:', err);
   process.exit(1);
 });
+
+
+
+
+

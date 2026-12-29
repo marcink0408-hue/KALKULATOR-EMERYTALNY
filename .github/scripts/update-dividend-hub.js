@@ -444,7 +444,7 @@ async function main() {
   const diagnostics = {
     lastRun: new Date().toISOString(), date: today,
     counts: { usa: usa.length, gpw: gpw.length, total: usa.length + gpw.length },
-    alphaVantageBatch: avBatch, providerStatus: {},
+    alphaVantageBatch: avBatch, providerStatus: { finnhub: KEYS.finnhub ? "OK" : "NO_KEY", twelveData: KEYS.twelveData ? "OK" : "NO_KEY", fmp: KEYS.fmp ? "OK" : "NO_KEY", alphaVantage: KEYS.alphaVantage ? "OK" : "NO_KEY", eodhd: KEYS.eodhd ? "OK" : "NO_KEY" },
     warnings: [
       "Provider free-tier entitlements and symbol coverage must be verified in provider dashboards.",
       "A ticker in this reference catalog is not proof of an announced dividend or current listing."
@@ -582,3 +582,4 @@ main().catch(e => {
   console.error(`   Czas do błędu: ${Math.round((Date.now() - globalStart) / 1000)}s`);
   process.exit(1);
 });
+

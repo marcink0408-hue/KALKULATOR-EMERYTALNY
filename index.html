@@ -110,7 +110,7 @@ function initFirebase() {
 
 // Odczyt danych rynkowych przez Firebase REST API (niezawodne, nie wymaga inicjalizacji SDK)
 async function fetchMarketDataFromFirebase() {
-  const url = FB_DB_URL + '/' + FB_PATH + '.json';
+  const url = FB_DB_URL + '/' + FB_PATH + '/dividend_hub/market_data.json';
   try {
     const ctrl = new AbortController();
     const timeout = setTimeout(() => ctrl.abort(), 10000);
@@ -487,6 +487,8 @@ if (typeof init === 'function') {
   init();
 }
 window.divSyncMarketData = divSyncMarketData;
+// Automatyczne załadowanie danych rynkowych z Firebase i uzupełnienie katalogu spółek
+divSyncMarketData();
 /* ================== WINDOW.DIVIDENDHUB ================== */
 window.DividendHub = (function() {
   const hub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null, initialized: false, listeners: [] };

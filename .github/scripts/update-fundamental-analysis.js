@@ -299,8 +299,8 @@ async function analyzeTicker(ticker, market, currency) {
   const divClass = dividendClass(divScore);
   const opp = isOpportunity(divScore, stock.rsi14, stock.pe, dq.dividendYield);
 
-  const scoreBQ = scoreBusinessQuality({ netMargin: stock.roe != null ? stock.roe : null, roe: stock.roe, debtToEquity: stock.debtToEquity });
-  const scoreGV = scoreGrowthValuation({});
+  const scoreBQ = scoreBusinessQuality(stock);
+  const scoreGV = scoreGrowthValuation(stock);
   const scoreRA = scoreRiskAnalysis({ debtToEquity: stock.debtToEquity, roe: stock.roe });
   const scoreTC = scoreTimingCatalysts({ fcfYield: stock.fcfYield, payoutRatio: stock.payoutRatio }, stock);
 
@@ -403,3 +403,5 @@ main().catch(e => {
   console.error(`❌ Fundamental Analysis — błąd krytyczny: ${e.message}`);
   process.exit(1);
 });
+
+

@@ -23,7 +23,7 @@ jobs:
 
       - name: Fetch dividend calendar from Strefa Inwestorów and update Firebase
         env:
-          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
         run: node .github/scripts/update-dividend-calendar-strefa.js
 
       - name: Show workflow summary
