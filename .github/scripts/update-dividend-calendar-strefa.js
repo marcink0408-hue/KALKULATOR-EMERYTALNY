@@ -19,6 +19,8 @@ const HEADERS = {
   'Cache-Control': 'no-cache'
 };
 
+const { sanitizeForFirebase } = require('./firebase-key.js');
+
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 function cleanText(str) {
@@ -124,9 +126,7 @@ function parseStrefaTable(html) {
                 if (!field) continue;
                 if (field === 'date') {
                   const parsed = parsePLDate(val);
-                  event[headers[i]] = val;
-                  event[headers[i] + '_parsed'] = parsed;
-                  // kanoniczne pola daty wg zawartości nagłówka
+                  // kanoniczne pola daty wg zawartości nagłówka (tylko stałe pola, nie surowe nagłówki)
                   const hl = headers[i];
                   if (hl.includes('zakup')) { event.lastPurchaseDate = val; event.lastPurchaseDate_parsed = parsed; hasIdentity = true; }
                   else if (hl.includes('prawa') || hl.includes('dywidend') && hl.includes('dzień')) { event.recordDate = val; event.recordDate_parsed = parsed; }
@@ -214,15 +214,32 @@ async function main() {
 
     if (events.length === 0) {
       status.status = 'BRAK_DANYCH';
+      status.eventsCount = 0;
       status.errors.push('Nie udało się sparsować żadnych wydarzeń ze Strefy Inwestorów');
       console.error('❌ ' + status.errors[0]);
-    } else {
-      status.status = 'OK';
-      status.totalEvents = events.length;
-      status.eventsCount = events.length;
-      status.sources['Strefa Inwestorów'].count = events.length;
-      status.sources['Strefa Inwestorów'].status = 'OK';
+      // Nie nadpisuj istniejącego kalendarza w Firebase — zapisz tylko status BRAK_DANYCH.
+      try {
+        const statusRes = await fetch(FIREBASE_DB_URL + FIREBASE_STATUS_PATH, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(sanitizeForFirebase(status))
+        });
+        if (!statusRes.ok) {
+          console.warn('⚠️  Błąd zapisu statusu BRAK_DANYCH:', statusRes.status);
+        } else {
+          console.log('✅ Status BRAK_DANYCH zapisany w Firebase (eventsCount: 0).');
+        }
+      } catch (e) {
+        console.warn('⚠️  Nie można zapisać statusu BRAK_DANYCH:', e.message);
+      }
+      process.exit(1);
     }
+
+    status.status = 'OK';
+    status.totalEvents = events.length;
+    status.eventsCount = events.length;
+    status.sources['Strefa Inwestorów'].count = events.length;
+    status.sources['Strefa Inwestorów'].status = 'OK';
 
     const firebaseData = {};
     events.forEach((ev, idx) => {
@@ -239,7 +256,7 @@ async function main() {
     const putRes = await fetch(FIREBASE_DB_URL + FIREBASE_CALENDAR_PATH, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'User-Agent': HEADERS['User-Agent'] },
-      body: JSON.stringify(firebaseData)
+      body: JSON.stringify(sanitizeForFirebase(firebaseData))
     });
     if (!putRes.ok) {
       const errText = await putRes.text();
@@ -253,7 +270,7 @@ async function main() {
     const statusRes = await fetch(FIREBASE_DB_URL + FIREBASE_STATUS_PATH, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(status)
+      body: JSON.stringify(sanitizeForFirebase(status))
     });
     if (!statusRes.ok) {
       console.warn('⚠️  Błąd zapisu statusu:', statusRes.status);

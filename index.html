@@ -207,81 +207,99 @@ function divSetSyncStatus(status, detail) {
 
 async function divSyncMarketData() {
   divSetSyncStatus('POŁĄCZONO Z FIREBASE', 'Ładowanie danych rynkowych z Firebase');
-  const result = await fetchMarketDataFromFirebase();
+  try {
+    const result = await fetchMarketDataFromFirebase();
 
-  if (result && result._error === 401) {
-    divSetSyncStatus('BŁĄD 401 – BRAK PUBLICZNEGO DOSTĘPU', result._message);
-    recalc();
-    document.getElementById('divRealInstrumentCount').textContent = '—';
-    document.getElementById('divRealErrorCount').textContent = '—';
-    document.getElementById('divRealConnectionStatus').textContent = 'Brak dostępu (401)';
-    divRenderCatalog();
-    divRenderHoldings();
-    divRenderTransactions();
-    divRenderCash();
-    return;
-  }
-  if (result && result._error) {
-    divSetSyncStatus('BŁĄD POBIERANIA', result._message);
-    recalc();
-    document.getElementById('divRealInstrumentCount').textContent = '—';
-    document.getElementById('divRealErrorCount').textContent = '—';
-    document.getElementById('divRealConnectionStatus').textContent = 'Błąd połączenia';
-    divRenderCatalog();
-    divRenderHoldings();
-    divRenderTransactions();
-    divRenderCash();
-    return;
-  }
-  const data = result;
-  if (!data) {
-    divSetSyncStatus('BŁĄD POBIERANIA', 'Brak połączenia z Firebase lub węzeł niedostępny.');
-    recalc();
-    document.getElementById('divRealInstrumentCount').textContent = '—';
-    document.getElementById('divRealErrorCount').textContent = '—';
-    document.getElementById('divRealConnectionStatus').textContent = 'Brak połączenia';
-    divRenderCatalog();
-    divRenderHoldings();
-    divRenderTransactions();
-    divRenderCash();
-    return;
-  }
-
-  applyMarketDataToCatalog();
-
-  const tickerCount = window.dividendCatalog ? window.dividendCatalog.length : 0;
-  let priceCount = 0;
-  let errorCount = 0;
-  let lastUpdate = '';
-  let source = '';
-  window.dividendCatalog.forEach(c => {
-    const md = findMarketDataByTicker(data, c.ticker);
-    if (md) {
-      if (md.price != null) priceCount++;
-      if (md.fetchError || md.price == null) errorCount++;
-      if (md.lastUpdated && (!lastUpdate || md.lastUpdated > lastUpdate)) lastUpdate = md.lastUpdated;
-      if (md.source) source = md.source;
-    } else {
-      errorCount++;
+    if (result && result._error === 401) {
+      divSetSyncStatus('BŁĄD 401 – BRAK PUBLICZNEGO DOSTĘPU', result._message);
+      document.getElementById('divRealInstrumentCount').textContent = '—';
+      document.getElementById('divRealErrorCount').textContent = '—';
+      document.getElementById('divRealConnectionStatus').textContent = 'Brak dostępu (401)';
+      safeRender(divRenderCatalog);
+      safeRender(divRenderHoldings);
+      safeRender(divRenderTransactions);
+      safeRender(divRenderCash);
+      return;
     }
-  });
+    if (result && result._error) {
+      divSetSyncStatus('BŁĄD POBIERANIA', result._message);
+      document.getElementById('divRealInstrumentCount').textContent = '—';
+      document.getElementById('divRealErrorCount').textContent = '—';
+      document.getElementById('divRealConnectionStatus').textContent = 'Błąd połączenia';
+      safeRender(divRenderCatalog);
+      safeRender(divRenderHoldings);
+      safeRender(divRenderTransactions);
+      safeRender(divRenderCash);
+      return;
+    }
+    const data = result;
+    if (!data) {
+      divSetSyncStatus('BŁĄD POBIERANIA', 'Brak połączenia z Firebase lub węzeł niedostępny.');
+      document.getElementById('divRealInstrumentCount').textContent = '—';
+      document.getElementById('divRealErrorCount').textContent = '—';
+      document.getElementById('divRealConnectionStatus').textContent = 'Brak połączenia';
+      safeRender(divRenderCatalog);
+      safeRender(divRenderHoldings);
+      safeRender(divRenderTransactions);
+      safeRender(divRenderCash);
+      return;
+    }
 
-  const elCount = document.getElementById('divRealInstrumentCount');
-  const elErrors = document.getElementById('divRealErrorCount');
-  const elConn = document.getElementById('divRealConnectionStatus');
-  const elSrc = document.getElementById('divRealSource');
-  const elUpd = document.getElementById('divRealUpdated');
-  const elInfo = document.getElementById('divRealDataInfo');
-  if (elCount) elCount.textContent = priceCount + ' z ' + tickerCount;
-  if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
-  if (elConn) elConn.textContent = 'Połączono z Firebase';
-  if (elSrc && source) elSrc.textContent = source;
-  if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
-  if (elInfo && lastUpdate) elInfo.textContent = 'Źródło: Yahoo Finance / Firebase • aktualizacja: ' + new Date(lastUpdate).toLocaleString('pl-PL');
+    applyMarketDataToCatalog();
 
-  recalc();
-  divRenderCatalog();
-  divRenderHoldings();
+    const tickerCount = window.dividendCatalog ? window.dividendCatalog.length : 0;
+    let priceCount = 0;
+    let errorCount = 0;
+    let lastUpdate = '';
+    let source = '';
+    window.dividendCatalog.forEach(c => {
+      const md = findMarketDataByTicker(data, c.ticker);
+      if (md) {
+        if (md.price != null) priceCount++;
+        if (md.fetchError || md.price == null) errorCount++;
+        if (md.lastUpdated && (!lastUpdate || md.lastUpdated > lastUpdate)) lastUpdate = md.lastUpdated;
+        if (md.source) source = md.source;
+      } else {
+        errorCount++;
+      }
+    });
+
+    const elCount = document.getElementById('divRealInstrumentCount');
+    const elErrors = document.getElementById('divRealErrorCount');
+    const elConn = document.getElementById('divRealConnectionStatus');
+    const elSrc = document.getElementById('divRealSource');
+    const elUpd = document.getElementById('divRealUpdated');
+    const elInfo = document.getElementById('divRealDataInfo');
+    if (elCount) elCount.textContent = priceCount + ' z ' + tickerCount;
+    if (elErrors) elErrors.textContent = errorCount > 0 ? errorCount : '0';
+    if (elConn) elConn.textContent = 'Połączono z Firebase';
+    if (elSrc && source) elSrc.textContent = source;
+    if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
+    if (elInfo && lastUpdate) elInfo.textContent = 'Źródło: Yahoo Finance / Firebase • aktualizacja: ' + new Date(lastUpdate).toLocaleString('pl-PL');
+
+    safeRender(recalc);
+    safeRender(divRenderCatalog);
+    safeRender(divRenderHoldings);
+    safeRender(divRenderTransactions);
+    safeRender(divRenderCash);
+
+    divSetSyncStatus('POŁĄCZONO Z FIREBASE', 'Dane rynkowe wczytane z Firebase');
+  } catch (e) {
+    console.warn('divSyncMarketData błąd:', e.message);
+    divSetSyncStatus('BŁĄD POBIERANIA', e.message || 'nieznany błąd');
+    document.getElementById('divRealInstrumentCount').textContent = '—';
+    document.getElementById('divRealErrorCount').textContent = '—';
+    document.getElementById('divRealConnectionStatus').textContent = 'Błąd';
+    safeRender(divRenderCatalog);
+    safeRender(divRenderHoldings);
+    safeRender(divRenderTransactions);
+    safeRender(divRenderCash);
+  }
+}
+
+// Renderuje sekcję w osobnym try/catch, aby błąd jednej sekcji nie blokował pozostałych.
+function safeRender(fn) {
+  try { if (typeof fn === 'function') fn(); } catch (e) { console.warn('Render błąd:', (fn && fn.name) || fn, e.message); }
 }
 
 /* ================== MODAL WYBORU SPÓŁEK: LOGIKA ================== */
@@ -3353,9 +3371,9 @@ function divStatusBadge(status) {
 function divInitCalendar() { divRefreshCalendar(); }
 
 function divGetEventStatus(ev) {
-  const lastPurchaseStr = ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
-  const recordDateStr = ev['Dzień prawa'] || ev.recordDate || ev.dzien_prawa || ev['Dzień dywidendy'] || '';
-  const paymentDateStr = ev['Dzień wypłaty'] || ev.paymentDate || ev.dzien_wyplaty || ev['Data wypłaty'] || '';
+  const lastPurchaseStr = ev.lastPurchaseDate || ev['Ostatni dzień zakupu'] || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
+  const recordDateStr = ev.recordDate || ev['Dzień prawa'] || ev.dzien_prawa || ev['Dzień dywidendy'] || '';
+  const paymentDateStr = ev.paymentDate || ev['Dzień wypłaty'] || ev.dzien_wyplaty || ev['Data wypłaty'] || '';
   const statusField = (ev.status || ev.Status || '').toLowerCase();
   const lastPurchase = divParseDatePL(lastPurchaseStr);
   const recordDate = divParseDatePL(recordDateStr);
@@ -3408,7 +3426,7 @@ function divRenderCalendar() {
     if (!divFilterMatches(ev, filter)) return;
     ev.inPortfolio = holdingsTickers.has(ev.ticker || ev.Ticker || '');
     ev.eventStatus = divGetEventStatus(ev);
-    const lastPurchaseStr = ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
+    const lastPurchaseStr = ev.lastPurchaseDate || ev['Ostatni dzień zakupu'] || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
     const lastPurchase = divParseDatePL(lastPurchaseStr);
     if (lastPurchase) {
       const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
@@ -3464,9 +3482,9 @@ function divCalendarEventHTML(ev) {
   const name = ev.name || ev.Nazwa || ev.Spółka || 'brak danych';
   const dividend = ev.dividendAmount || ev.Dywidenda || ev['Dywidenda na akcję'] || 'brak danych';
   const currency = ev.currency || ev.Waluta || 'PLN';
-  const lastPurchase = ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu || 'brak danych';
-  const recordDate = ev['Dzień prawa'] || ev.recordDate || ev.dzien_prawa || 'brak danych';
-  const paymentDate = ev['Dzień wypłaty'] || ev.paymentDate || ev.dzien_wyplaty || 'brak danych';
+  const lastPurchase = ev.lastPurchaseDate || ev['Ostatni dzień zakupu'] || ev.ostatni_dzien_zakupu || 'brak danych';
+  const recordDate = ev.recordDate || ev['Dzień prawa'] || ev.dzien_prawa || 'brak danych';
+  const paymentDate = ev.paymentDate || ev['Dzień wypłaty'] || ev.dzien_wyplaty || 'brak danych';
   const status = ev.status || ev.Status || 'brak danych';
   const daysRemaining = ev.daysRemaining != null ? ev.daysRemaining : divDaysRemaining(lastPurchase);
   const dividendYear = ev['Dywidenda za rok'] || ev.dividendYear || ev.rok || 'brak danych';
@@ -4490,6 +4508,29 @@ window.fundTab = function(tab){
   });
 };
 function fundInit(){ fundRefreshFromFirebase(); }
+
+// Zwraca tablicę nazw działających źródeł dla rekordu analizy fundamentalnej.
+// Obsługuje zarówno nowy format obiektu {yahooFinance, secEdgar, finnhub, fmp}
+// (źródła o wartości "OK"), jak i starszy format tablicy (zwracana bez zmian).
+function fundSourceList(r) {
+  if (!r) return [];
+  const s = r.sources;
+  if (Array.isArray(s)) return s;
+  if (s && typeof s === 'object') {
+    const map = {
+      yahooFinance: 'Yahoo Finance',
+      secEdgar: 'SEC EDGAR',
+      finnhub: 'Finnhub',
+      fmp: 'FMP'
+    };
+    const out = [];
+    for (const [k, v] of Object.entries(s)) {
+      if (v === 'OK') out.push(map[k] || k);
+    }
+    return out;
+  }
+  return [];
+}
 async function fundRefreshFromFirebase(){
   try{
     const url = window.FB_DB_URL + '/kalkulator_emerytalny_analiza_fundamentalna.json';
@@ -4504,6 +4545,8 @@ async function fundRefreshFromFirebase(){
     window.fundLastUpdated = data._lastUpdated || null;
     fundRenderStatus();
     fundTab('overview');
+    const recCount = Object.keys(data).filter(k => !k.startsWith('_') && data[k] && data[k].ticker && data[k].status).length;
+    fundSetStatus('OK', recCount + ' rekordów analizy z Firebase');
   }catch(e){
     console.warn('Błąd odczytu analizy fundamentalnej:', e.message);
     fundSetStatus('BŁĄD', e.message);
@@ -4529,11 +4572,12 @@ function fundRenderStatus(){
   let hasYahoo = false, hasSec = false, hasGpwSource = false;
   keys.forEach(k=>{
     const r=data[k];
+    if(!r || typeof r!=='object' || !r.ticker || !r.status) return;
     if(r.status==='ANALIZA UKOŃCZONA') ok++;
     else if(r.status==='ANALIZA NIEPEŁNA') part++;
     else if(r.status==='BRAK DANYCH') noData++;
-    if(r.sources && r.sources.some(s=>s.includes('Yahoo Finance'))) hasYahoo = true;
-    if(r.sources && r.sources.some(s=>s.includes('SEC EDGAR'))) hasSec = true;
+    if(fundSourceList(r).includes('Yahoo Finance')) hasYahoo = true;
+    if(fundSourceList(r).includes('SEC EDGAR')) hasSec = true;
     if(r.warning && r.warning.includes('GPW')) hasGpwSource = true;
   });
   $('fundCountOk').textContent = ok;
@@ -4865,7 +4909,7 @@ function fundRenderOpportunities(){
           <div style="font-size:.68rem;color:var(--muted)">Ocena ${r.scores.grade}</div></div>
         <div class="rank-data"><div><b>Rekomendacja:</b> <span style="color:#34d399">${r.recommendation}</span></div><div><b>Sektor:</b> ${r.sector}</div></div>
         <div style="font-size:.66rem;color:var(--muted)">P/E: ${pe} | P/B: ${pb} | DDM: ${hasDCF?'TAK':'NIE'}</div>
-        <div style="font-size:.62rem;color:var(--muted);margin-top:2px">Źródła: ${r.sources?r.sources.join(', '):'—'}</div>
+        <div style="font-size:.62rem;color:var(--muted);margin-top:2px">Źródła: ${fundSourceList(r).join(', ')||'—'}</div>
         <div style="margin-top:6px"><button class="btn-small" onclick="fundShowReport('${r.ticker}')">Szczegółowy raport</button></div>
       </div>`;
     });
@@ -4966,8 +5010,8 @@ function fundShowReport(ticker){
   html+=`<div style="color:${r.recommendation==='KUPUJ'?'#34d399':(r.recommendation==='UNIKAJ'?'#ef4444':'#fbbf24')}">${r.recommendation||'—'}</div>`;
   if(r.recommendationReason) html+=`<div style="font-size:.68rem;color:var(--muted)">Uzasadnienie: ${r.recommendationReason}</div>`;
   html+='<div style="margin-top:8px"><b>8. Źródła i kompletność:</b></div>';
-  html+=`<div>Źródła: ${r.sources?r.sources.join(', '):'—'}</div>`;
-  html+=`<div>Rynek: ${r.dataCompleteness.market?'TAK':'NIE'} | Finanse: ${r.dataCompleteness.financials?'TAK':'NIE'} | Wycena: ${r.dataCompleteness.valuation?'TAK':'NIE'} | Dywidendy: ${r.dataCompleteness.dividends?'TAK':'NIE'}</div>`;
+  html+=`<div>Źródła: ${fundSourceList(r).join(', ')||'—'}</div>`;
+  html+=`<div>Rynek: ${r.dataCompleteness?.market?'TAK':'NIE'} | Finanse: ${r.dataCompleteness?.financials?'TAK':'NIE'} | Wycena: ${r.dataCompleteness?.valuation?'TAK':'NIE'} | Dywidendy: ${r.dataCompleteness?.dividends?'TAK':'NIE'}</div>`;
   html+='<div style="font-size:.68rem;color:var(--muted);margin-top:6px">Ostatnia analiza: '+(function(){ if(!r.lastAnalyzed) return '—'; const d=new Date(r.lastAnalyzed); return isNaN(d.getTime())?'—':d.toLocaleString('pl-PL'); })()+'</div>';
   cont.innerHTML=html;
 }
@@ -5011,12 +5055,12 @@ function fundRenderDiagnostics(){
   let hasYahoo=false, hasSec=false, hasFinnhub=false, hasTwelve=false, hasFmp=false, hasAlpha=false;
   keys.forEach(k=>{
     const r=data[k];
-    if(r.sources&&r.sources.some(s=>s.includes('Yahoo Finance'))) hasYahoo=true;
-    if(r.sources&&r.sources.some(s=>s.includes('SEC EDGAR'))) hasSec=true;
-    if(r.sources&&r.sources.some(s=>s.includes('Finnhub'))) hasFinnhub=true;
-    if(r.sources&&r.sources.some(s=>s.includes('Twelve Data'))) hasTwelve=true;
-    if(r.sources&&r.sources.some(s=>s.includes('FMP'))) hasFmp=true;
-    if(r.sources&&r.sources.some(s=>s.includes('Alpha Vantage'))) hasAlpha=true;
+    if(fundSourceList(r).includes('Yahoo Finance')) hasYahoo=true;
+    if(fundSourceList(r).includes('SEC EDGAR')) hasSec=true;
+    if(fundSourceList(r).includes('Finnhub')) hasFinnhub=true;
+    if(fundSourceList(r).includes('Twelve Data')) hasTwelve=true;
+    if(fundSourceList(r).includes('FMP')) hasFmp=true;
+    if(fundSourceList(r).includes('Alpha Vantage')) hasAlpha=true;
   });
 
   let html='<div style="margin-top:8px"><b>Status źródeł danych (analiza fundamentalna):</b></div>';
@@ -5035,6 +5079,7 @@ function fundRenderDiagnostics(){
   let ok=0, part=0, noData=0;
   keys.forEach(k=>{
     const r=data[k];
+    if(!r || typeof r!=='object' || !r.ticker || !r.status) return;
     if(r.status==='ANALIZA UKOŃCZONA') ok++;
     else if(r.status==='ANALIZA NIEPEŁNA') part++;
     else if(r.status==='BRAK DANYCH') noData++;
@@ -5059,9 +5104,9 @@ function fundRenderDiagnostics(){
     else if(r.status==='BRAK DANYCH') statusColor = '#ef4444';
     html+=`<tr><td><b>${r.ticker}</b></td><td>${r.market}</td>
       <td>${r.price!=null?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness.financials?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness.valuation?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness.dividends?'TAK':'NIE'}</td>
+      <td>${r.dataCompleteness?.financials?'TAK':'NIE'}</td>
+      <td>${r.dataCompleteness?.valuation?'TAK':'NIE'}</td>
+      <td>${r.dataCompleteness?.dividends?'TAK':'NIE'}</td>
       <td style="font-size:.64rem;color:${statusColor};font-weight:600">${r.status}</td>
       <td style="font-size:.62rem;color:var(--muted)">${errs}${warn}</td></tr>`;
   });

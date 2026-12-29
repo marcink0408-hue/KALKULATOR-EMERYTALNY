@@ -6,7 +6,7 @@
 // ============================================================
 const fs = require("node:fs");
 const path = require("node:path");
-const { buildKeyMap } = require("./firebase-key.js");
+const { buildKeyMap, sanitizeForFirebase } = require("./firebase-key.js");
 
 const DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
 const KEYS = {
@@ -493,7 +493,7 @@ async function main() {
       "Content-Type": "application/json",
       "Authorization": `Bearer ${process.env.FIREBASE_TOKEN || ""}`
     },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(sanitizeForFirebase(payload))
   });
   const firebaseText = await firebaseResp.text();
   if (!firebaseResp.ok) {

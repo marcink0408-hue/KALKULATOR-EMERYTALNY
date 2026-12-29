@@ -14,6 +14,7 @@
 // ============================================================================
 
 const FORBIDDEN = /[.$#\[\]\/]/g;
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/g;
 
 function encodeSegment(value) {
   if (value === null || value === undefined) return '__empty__';
@@ -23,6 +24,43 @@ function encodeSegment(value) {
   key = key.replace(/_+/g, '_').replace(/^_+|_+$/g, '');
   if (key.length === 0) key = '__empty__';
   return key;
+}
+
+// Rekurencyjna sanitacja obiektu/tablicy przed zapisem do Firebase.
+// - Każdy klucz obiektu przepuszczany przez encodeSegment (zabronione: . $ # [ ] / oraz puste).
+// - Znaki sterujące ASCII usuwane z kluczy.
+// - Kolizje kluczy po zamianie rozróżniane sufiksem ~1, ~2 ...
+// - Wartości undefined pomijane; NaN i Infinity zamieniane na null; tekst bez zmian.
+function sanitizeForFirebase(value) {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'string' || typeof value === 'boolean') return value;
+  if (Array.isArray(value)) {
+    return value.map(sanitizeForFirebase).filter(v => v !== undefined);
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [rawKey, val] of Object.entries(value)) {
+      if (val === undefined) continue;
+      let key = String(rawKey).replace(CONTROL_CHARS, '');
+      key = encodeSegment(key);
+      let finalKey = key;
+      let n = 1;
+      while (Object.prototype.hasOwnProperty.call(out, finalKey)) {
+        finalKey = key + '~' + n;
+        n += 1;
+      }
+      const sanitized = sanitizeForFirebase(val);
+      if (sanitized !== undefined) {
+        out[finalKey] = sanitized;
+      }
+    }
+    return out;
+  }
+  return value;
 }
 
 function firebaseKey(ticker) {
@@ -63,5 +101,6 @@ function buildKeyMap(tickers) {
 module.exports = {
   firebaseKey,
   encodeSegment,
-  buildKeyMap
+  buildKeyMap,
+  sanitizeForFirebase
 };

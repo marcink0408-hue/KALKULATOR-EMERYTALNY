@@ -18,7 +18,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { buildKeyMap } = require("./firebase-key.js");
+const { buildKeyMap, sanitizeForFirebase } = require("./firebase-key.js");
 const { ACTIVE_INSTRUMENTS } = require("./instruments.js");
 
 const DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
@@ -417,7 +417,7 @@ async function saveAnalysisToFirebase(record) {
   const resp = await fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(record)
+    body: JSON.stringify(sanitizeForFirebase(record))
   });
   const text = await resp.text();
   if (!resp.ok) {
@@ -434,7 +434,7 @@ async function saveLastUpdated() {
   const resp = await fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(new Date().toISOString())
+    body: JSON.stringify(sanitizeForFirebase(new Date().toISOString()))
   });
   if (!resp.ok) {
     const text = await resp.text();

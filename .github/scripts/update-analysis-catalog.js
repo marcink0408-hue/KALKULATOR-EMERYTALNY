@@ -13,7 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { buildKeyMap } = require('./firebase-key.js');
+const { buildKeyMap, sanitizeForFirebase } = require('./firebase-key.js');
 
 const FIREBASE_DB_URL = process.env.FIREBASE_DB_URL;
 
@@ -79,7 +79,6 @@ function buildCatalogData(catalog) {
     totalCount: uniqueTickers.length,
     tickers: uniqueTickers,
     records: records,
-    keyMap: { byTicker: keyMap.byTicker, byKey: keyMap.byKey },
     updatedAt: new Date().toISOString()
   };
 }
@@ -91,7 +90,7 @@ async function saveCatalogToFirebase(data) {
   const response = await fetch(url, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
+    body: JSON.stringify(sanitizeForFirebase(data))
   });
   const responseText = await response.text();
   if (!response.ok) {

@@ -6,7 +6,7 @@
 // ============================================================
 const fs = require("node:fs");
 const path = require("node:path");
-const { buildKeyMap } = require("./firebase-key.js");
+const { buildKeyMap, sanitizeForFirebase } = require("./firebase-key.js");
 const { ACTIVE_INSTRUMENTS, tickersByMarket } = require("./instruments.js");
 
 const DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
@@ -150,7 +150,7 @@ async function saveToFirebase(payload) {
   const resp = await fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${FIREBASE_TOKEN}` },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(sanitizeForFirebase(payload))
   });
   const text = await resp.text();
   if (!resp.ok) {
