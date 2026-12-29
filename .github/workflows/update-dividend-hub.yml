@@ -16,7 +16,7 @@ concurrency:
 jobs:
   update-dividend-hub:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,7 +28,8 @@ jobs:
 
       - name: Collect dividend and market data
         env:
-          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
