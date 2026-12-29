@@ -64,14 +64,13 @@ function parseYield(str) {
   const val = parseFloat(s);
   return isNaN(val) ? null : val;
 }
-function normalizeFirebaseKey(key) {
-  if (key == null) return '_null';
-  let k = String(key).trim();
-  k = k.replace(/[.\/$[\]#]/g, '_');
+function firebaseKey(value) {
+  if (value == null) return '_empty';
+  let k = String(value).trim();
+  k = k.replace(/[.#$\/\[\]]/g, '_');
   k = k.replace(/_+/g, '_');
   k = k.replace(/^_+|_+$/g, '');
   if (k === '') return '_empty';
-  if (k.startsWith('$') || k.startsWith('.')) { k = '_' + k; }
   return k;
 }
 function normalizeObjectKeys(obj) {
@@ -80,7 +79,7 @@ function normalizeObjectKeys(obj) {
   if (typeof obj === 'object') {
     const result = {};
     for (const [key, value] of Object.entries(obj)) {
-      const safeKey = normalizeFirebaseKey(key);
+      const safeKey = firebaseKey(key);
       result[safeKey] = normalizeObjectKeys(value);
     }
     return result;
@@ -162,6 +161,9 @@ function parseDividendTable(html) {
 
 async function main() {
   const runStartedAt = new Date().toISOString();
+  if (!FIREBASE_DB_URL) {
+    throw new Error('Missing FIREBASE_DB_URL — ustaw zmienną środowiskową FIREBASE_DB_URL w workflow (adres Firebase Realtime Database, np. https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app).');
+  }
   console.log('🔄 Rozpoczynanie aktualizacji kalendarza dywidend GPWAlert o ' + runStartedAt + '...');
 
   try {
@@ -178,10 +180,13 @@ async function main() {
     let processed = 0;
     let skipped = 0;
 
-    events.forEach((ev, idx) => {
-      const tickerPart = ev.ticker ? normalizeFirebaseKey(ev.ticker) : 'noname';
-      const namePart = ev.name ? normalizeFirebaseKey(ev.name.substring(0, 30)) : 'noname';
-      let baseKey = 'ev_' + idx + '_' + tickerPart + '_' + namePart;
+    events.forEach((ev) => {
+      const ticker = ev.ticker || 'noname';
+      const tickerKey = firebaseKey(ticker);
+      // Stabilny identyfikator: ticker + data (recordDate / lastPurchaseDate / paymentDate)
+      const datePart = ev.recordDate || ev.lastPurchaseDate || ev.paymentDate || 'nodate';
+      const dateKey = firebaseKey(datePart);
+      let baseKey = 'div_' + tickerKey + '_' + dateKey;
       let finalKey = baseKey;
       let collisionSuffix = 1;
       while (keyUsage[finalKey]) {
@@ -190,6 +195,11 @@ async function main() {
       }
       keyUsage[finalKey] = true;
       const normalizedEv = normalizeObjectKeys(ev);
+      // Zachowaj oryginalne wartości biznesowe w polach rekordu (nie w kluczu)
+      normalizedEv.ticker = ticker;
+      normalizedEv.name = ev.name || null;
+      normalizedEv._id = finalKey;
+      normalizedEv._ingestedAt = runStartedAt;
       firebaseData[finalKey] = normalizedEv;
       processed++;
     });
@@ -244,3 +254,4 @@ main().catch(err => {
   console.error('❌ Nieobsłużony błąd:', err);
   process.exit(1);
 });
+

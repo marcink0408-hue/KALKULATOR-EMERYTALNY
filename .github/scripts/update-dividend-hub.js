@@ -11,7 +11,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const DB = (process.env.FIREBASE_DB_URL || "").replace(/\/+$/, "");
+const DB = (process.env.FIREBASE_DB_URL || "https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app").replace(/\/+$/, "");
 const KEYS = {
   finnhub: process.env.FINNHUB_API_KEY || "",
   twelveData: process.env.TWELVEDATA_API_KEY || "",

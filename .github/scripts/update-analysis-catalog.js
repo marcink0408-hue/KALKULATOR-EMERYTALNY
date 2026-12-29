@@ -41,6 +41,9 @@ const ANALYSIS_CATALOG = [
 
 async function main() {
   const runStartedAt = new Date().toISOString();
+  if (!FIREBASE_DB_URL) {
+    throw new Error('Missing FIREBASE_DB_URL — ustaw zmienną środowiskową FIREBASE_DB_URL w workflow (adres Firebase Realtime Database, np. https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app).');
+  }
   console.log('🔄 Aktualizacja katalogu analizy fundamentalnej o ' + runStartedAt + '...');
   console.log('📋 Liczba spółek w katalogu: ' + ANALYSIS_CATALOG.length);
 
