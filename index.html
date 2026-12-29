@@ -1479,11 +1479,20 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div class="div-field"><label>Łączny kapitał</label><span id="divCashTotal" style="color:var(--text);font-weight:600">0,00 zł</span></div>
         </div>
 
-        <!-- KALENDARZ DYWIDEND – nadchodzące terminy zakupu -->
+        <!-- KALENDARZ DYWIDEND – niezależny od analizy fundamentalnej -->
         <div id="divSecCalendar" class="div-box" style="margin:8px 0">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <div class="div-title">📅 Nadchodzące terminy zakupu z prawem do dywidendy</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+            <div class="div-title">📅 Kalendarz Dywidendowy – nadchodzące terminy zakupu</div>
             <button class="btn-small" onclick="divRefreshCalendar()">Odśwież</button>
+            <span id="divCalendarSourceBadge" style="font-size:.65rem;color:var(--muted);background:var(--card);padding:2px 6px;border-radius:4px;border:1px solid var(--border)">Źródło: —</span>
+          </div>
+          <!-- Filtry kalendarza -->
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <button class="btn-small" onclick="divFilterCalendar('all')" id="divFilterAll">Wszystkie</button>
+            <button class="btn-small" onclick="divFilterCalendar('gpw')" id="divFilterGpw">GPW</button>
+            <button class="btn-small" onclick="divFilterCalendar('usa')" id="divFilterUsa">USA</button>
+            <button class="btn-small" onclick="divFilterCalendar('buyable')" id="divFilterBuyable">Można kupić z prawem</button>
+            <button class="btn-small" onclick="divFilterCalendar('upcoming')" id="divFilterUpcoming">Nadchodzące</button>
           </div>
           <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z Firebase…</div>
           <div id="divCalendarList" style="font-size:.72rem"></div>
@@ -3122,11 +3131,15 @@ window.divCalendarData = [];
 window.divCalendarLastUpdate = null;
 window.divCalendarStatus = 'BRAK DANYCH';
 
+window.divCalendarFilter = 'all';
+
 function divRefreshCalendar() {
   const statusEl = $('divCalendarStatus');
   const listEl = $('divCalendarList');
+  const sourceBadge = $('divCalendarSourceBadge');
   if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
   if (listEl) listEl.innerHTML = '';
+  if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
   const url = FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
   fetch(url, { headers: { 'Accept': 'application/json' } })
     .then(async res => {
@@ -3139,17 +3152,26 @@ function divRefreshCalendar() {
     .then(data => {
       if (!data || Object.keys(data).length === 0) {
         if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
         return;
       }
       const events = Object.keys(data).map(key => ({ id: key, ...data[key] }));
       window.divCalendarData = events;
       window.divCalendarLastUpdate = data._lastUpdated || null;
       window.divCalendarStatus = 'AKTUALNE';
+      const source = data._source || 'nieznane';
+      const sourceUrl = data._sourceUrl || '';
       if (statusEl) {
         statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' +
           (window.divCalendarLastUpdate ? ' (akt.: ' + new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') + ')' : '');
         statusEl.style.color = 'var(--green)';
       }
+      if (sourceBadge) {
+        sourceBadge.textContent = 'Źródło: ' + source + (sourceUrl ? ' (' + sourceUrl.replace('https://','').replace('http://','').split('/')[0] + ')' : '');
+        sourceBadge.style.color = 'var(--green)';
+      }
+      // Również pobierz status źródła z osobnego węzła
+      divRefreshCalendarStatus();
       divRenderCalendar();
     })
     .catch(err => {
@@ -3159,11 +3181,42 @@ function divRefreshCalendar() {
           statusEl.textContent = '❌ Brak dostępu do kalendarza (401). Dodaj regułę odczytu dla węzła kalkulator_emerytalny_kalendarz_dywidendowy w Firebase Console.';
           statusEl.style.color = 'var(--red)';
         }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd 401'; sourceBadge.style.color = 'var(--red)'; }
       } else {
         if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
       }
       if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
     });
+}
+
+function divRefreshCalendarStatus() {
+  const statusUrl = FB_DB_URL + '/' + 'kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
+  fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
+    .then(async res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    })
+    .then(status => {
+      if (status && status.status) {
+        console.log('📊 Status kalendarza:', status.status, '- wydarzeń:', status.eventsCount);
+      }
+    })
+    .catch(err => {
+      // Status jest opcjonalny - nie wyświetlamy błędu użytkownikowi
+      console.debug('Brak statusu źródła kalendarza:', err.message);
+    });
+}
+
+function divFilterCalendar(filter) {
+  window.divCalendarFilter = filter;
+  // Aktualizuj wygląd przycisków
+  ['all','gpw','usa','buyable','upcoming'].forEach(f => {
+    const btn = $('divFilter' + f.charAt(0).toUpperCase() + f.slice(1));
+    if (btn) btn.style.background = (f === filter) ? 'var(--blue)' : '';
+    if (btn) btn.style.color = (f === filter) ? '#fff' : '';
+  });
+  divRenderCalendar();
 }
 
 function divParseDatePL(dateStr) {
@@ -3202,43 +3255,109 @@ function divStatusBadge(status) {
 
 function divInitCalendar() { divRefreshCalendar(); }
 
+function divGetEventStatus(ev) {
+  const lastPurchaseStr = ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
+  const recordDateStr = ev['Dzień prawa'] || ev.recordDate || ev.dzien_prawa || ev['Dzień dywidendy'] || '';
+  const paymentDateStr = ev['Dzień wypłaty'] || ev.paymentDate || ev.dzien_wyplaty || ev['Data wypłaty'] || '';
+  const statusField = (ev.status || ev.Status || '').toLowerCase();
+  const lastPurchase = divParseDatePL(lastPurchaseStr);
+  const recordDate = divParseDatePL(recordDateStr);
+  const paymentDate = divParseDatePL(paymentDateStr);
+  const now = new Date(); now.setHours(0,0,0,0);
+  if (statusField.includes('wypłac') || statusField.includes('paid') || statusField.includes('wypłacone')) return 'WYPŁACONE';
+  if (statusField.includes('plan') || statusField.includes('planowane') || statusField.includes('do ustalenia') || statusField.includes('tbd') || statusField.includes('brak danych')) return 'PLANOWANE';
+  if (statusField.includes('bez prawa') || statusField.includes('ex-dividend') || statusField.includes('ex dividend')) return 'BEZ PRAWA DO DYWIDENDY';
+  if (lastPurchase) {
+    const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
+    if (daysRemaining < 0) {
+      if (recordDate && recordDate >= now) return 'DZIEŃ DYWIDENDY';
+      if (paymentDate && paymentDate >= now) return 'BEZ PRAWA DO DYWIDENDY';
+      return 'BEZ PRAWA DO DYWIDENDY';
+    }
+    if (daysRemaining === 0) return 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY';
+    if (daysRemaining <= 7) return 'NADCHODZĄCE - BLISZKI TERMIN';
+    return 'NADCHODZĄCE';
+  }
+  if (recordDate && recordDate >= now) return 'DZIEŃ DYWIDENDY';
+  if (paymentDate && paymentDate >= now) return 'BEZ PRAWA DO DYWIDENDY';
+  return 'PLANOWANE';
+}
+
+function divIsBuyable(ev) {
+  const status = divGetEventStatus(ev);
+  return status === 'NADCHODZĄCE' || status === 'NADCHODZĄCE - BLISZKI TERMIN' || status === 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY';
+}
+
+function divFilterMatches(ev, filter) {
+  if (filter === 'all') return true;
+  if (filter === 'gpw') return (ev.market || ev.Rynek || 'GPW') === 'GPW';
+  if (filter === 'usa') return (ev.market || ev.Rynek || '') === 'USA';
+  if (filter === 'buyable') return divIsBuyable(ev);
+  if (filter === 'upcoming') {
+    const status = divGetEventStatus(ev);
+    return status.startsWith('NADCHODZĄCE') || status === 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY' || status === 'DZIEŃ DYWIDENDY';
+  }
+  return true;
+}
+
 function divRenderCalendar() {
   const listEl = $('divCalendarList');
   if (!listEl) return;
   const holdingsTickers = new Set((window.dividendHoldings || []).map(h => h.ticker));
   const now = new Date(); now.setHours(0,0,0,0);
-  const upcoming7 = [], upcoming30 = [], past = [];
+  const filter = window.divCalendarFilter || 'all';
+  const buyable = [], upcoming = [], today = [], past = [], other = [];
   window.divCalendarData.forEach(ev => {
-    const lastPurchase = divParseDatePL(ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu);
-    if (!lastPurchase) { past.push(ev); return; }
-    const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
-    ev.daysRemaining = daysRemaining;
+    if (!divFilterMatches(ev, filter)) return;
     ev.inPortfolio = holdingsTickers.has(ev.ticker || ev.Ticker || '');
-    if (daysRemaining < 0) past.push(ev);
-    else if (daysRemaining <= 7) upcoming7.push(ev);
-    else upcoming30.push(ev);
+    ev.eventStatus = divGetEventStatus(ev);
+    const lastPurchaseStr = ev['Ostatni dzień zakupu'] || ev.lastPurchaseDate || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
+    const lastPurchase = divParseDatePL(lastPurchaseStr);
+    if (lastPurchase) {
+      const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
+      ev.daysRemaining = daysRemaining;
+      if (daysRemaining <= 0 && daysRemaining >= -3) today.push(ev);
+      else if (daysRemaining > 0 && daysRemaining <= 30) upcoming.push(ev);
+      else if (daysRemaining > 30) other.push(ev);
+      else past.push(ev);
+    } else {
+      other.push(ev);
+    }
   });
-  upcoming7.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
-  upcoming30.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
+  buyable.push(...upcoming.filter(ev => divIsBuyable(ev)));
+  buyable.push(...today.filter(ev => divIsBuyable(ev)));
+  buyable.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
+  upcoming.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
+  today.sort((a,b)=>(a.daysRemaining||0)-(b.daysRemaining||0));
   past.sort((a,b)=>(b.daysRemaining||-999)-(a.daysRemaining||-999));
   let html = '';
-  if (upcoming7.length > 0) {
-    html += '<div style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--red);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">⚠️ Ostatni dzień zakupu w ciągu 7 dni!</div>';
-    upcoming7.forEach(ev => { html += divCalendarEventHTML(ev); });
+  const buyableList = buyable.filter(ev => divIsBuyable(ev));
+  if (buyableList.length > 0) {
+    html += '<div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--green);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✅ Można jeszcze kupić z prawem do dywidendy (' + buyableList.length + ')</div>';
+    buyableList.forEach(ev => { html += divCalendarEventHTML(ev); });
     html += '</div>';
   }
-  if (upcoming30.length > 0) {
+  if (upcoming.length > 0) {
     html += '<div style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">📅 Nadchodzące terminy (8–30 dni)</div>';
-    upcoming30.forEach(ev => { html += divCalendarEventHTML(ev); });
+    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">📅 Nadchodzące terminy zakupu (' + upcoming.length + ')</div>';
+    upcoming.forEach(ev => { html += divCalendarEventHTML(ev); });
+    html += '</div>';
+  }
+  if (today.length > 0) {
+    html += '<div style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--red);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">🔴 Ostatni dzień zakupu dzisiaj (' + today.length + ')</div>';
+    today.forEach(ev => { html += divCalendarEventHTML(ev); });
     html += '</div>';
   }
   if (past.length > 0) {
-    html += '<div style="color:var(--muted);font-size:.7rem;margin-top:8px;font-style:italic">Zakończone wydarzenia: ' + past.length + '</div>';
+    html += '<div style="color:var(--muted);font-size:.7rem;margin-top:8px;font-style:italic">Zakończone wydarzenia (termin minął): ' + past.length + '</div>';
+  }
+  if (other.length > 0 && filter === 'all') {
+    html += '<div style="color:var(--muted);font-size:.7rem;margin-top:8px;font-style:italic">Pozostałe wydarzenia (brak daty lub Planowane): ' + other.length + '</div>';
   }
   if (html === '') {
-    html = '<div style="color:var(--muted);font-style:italic">Brak nadchodzących wydarzeń dywidendowych.</div>';
+    html = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych pasujących do wybranego filtra.</div>';
   }
   listEl.innerHTML = html;
 }
@@ -3282,7 +3401,15 @@ function divCalendarEventHTML(ev) {
   html += '</div>';
   html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">';
   html += '<div><strong>Pozostało:</strong> <span style="color:var(--text);font-weight:600">' + daysStr + '</span></div>';
-  html += '<div>' + divStatusBadge(status) + '</div>';
+  let statusColor = '#94a3b8';
+let statusBg = 'rgba(148,163,184,0.15)';
+if (ev.eventStatus === 'NADCHODZĄCE - BLISZKI TERMIN' || ev.eventStatus === 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY') { statusColor = 'var(--red)'; statusBg = 'rgba(239,68,68,0.15)'; }
+else if (ev.eventStatus === 'NADCHODZĄCE') { statusColor = 'var(--amber)'; statusBg = 'rgba(245,158,11,0.15)'; }
+else if (ev.eventStatus === 'WYPŁACONE') { statusColor = 'var(--green)'; statusBg = 'rgba(16,185,129,0.15)'; }
+else if (ev.eventStatus === 'BEZ PRAWA DO DYWIDENDY') { statusColor = '#6b7280'; statusBg = 'rgba(107,114,128,0.15)'; }
+else if (ev.eventStatus === 'DZIEŃ DYWIDENDY') { statusColor = '#8b5cf6'; statusBg = 'rgba(139,92,246,0.15)'; }
+else if (ev.eventStatus === 'PLANOWANE') { statusColor = '#94a3b8'; statusBg = 'rgba(148,163,184,0.15)'; }
+html += '<div style="background:' + statusBg + ';color:' + statusColor + ';font-size:.64rem;font-weight:600;padding:2px 6px;border-radius:4px;text-transform:uppercase">' + (ev.eventStatus || status) + '</div>';
   html += '<div><strong>Stopa:</strong> ' + (yieldVal === 'brak danych' ? 'brak danych' : yieldVal) + '</div>';
   html += '</div>';
   if (inPortfolio && holding) {
