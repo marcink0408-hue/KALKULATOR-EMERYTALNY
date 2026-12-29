@@ -24,6 +24,10 @@ jobs:
       - name: Run fundamental analysis and update Firebase
         env:
           FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
         run: node .github/scripts/update-fundamental-analysis.js
 
       - name: Show workflow summary

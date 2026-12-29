@@ -4905,19 +4905,27 @@ function fundRenderDiagnostics(){
   if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych diagnostycznych. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
 
   // Podsumowanie źródeł
-  let hasYahoo=false, hasSec=false;
+  let hasYahoo=false, hasSec=false, hasFinnhub=false, hasTwelve=false, hasFmp=false, hasAlpha=false;
   keys.forEach(k=>{
     const r=data[k];
     if(r.sources&&r.sources.some(s=>s.includes('Yahoo Finance'))) hasYahoo=true;
     if(r.sources&&r.sources.some(s=>s.includes('SEC EDGAR'))) hasSec=true;
+    if(r.sources&&r.sources.some(s=>s.includes('Finnhub'))) hasFinnhub=true;
+    if(r.sources&&r.sources.some(s=>s.includes('Twelve Data'))) hasTwelve=true;
+    if(r.sources&&r.sources.some(s=>s.includes('FMP'))) hasFmp=true;
+    if(r.sources&&r.sources.some(s=>s.includes('Alpha Vantage'))) hasAlpha=true;
   });
 
-  let html='<div style="margin-top:8px"><b>Status źródeł danych:</b></div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Źródło</th><th>Status</th><th>Uwagi</th></tr></thead><tbody>';
-  html+=`<tr><td><b>Yahoo Finance</b></td><td style="color:${hasYahoo?'#34d399':'#f87171'}">${hasYahoo?'Dostarczono dane (cena, dywidendy)':'Brak danych'}</td><td>Ceny rynkowe, dywidendy, kapitalizacja</td></tr>`;
-  html+=`<tr><td><b>SEC EDGAR</b></td><td style="color:${hasSec?'#34d399':'#f87171'}">${hasSec?'Dostarczono dane (spółki USA)':'Brak danych'}</td><td>Company Facts, 10-K, 10-Q — tylko spółki USA</td></tr>`;
-  html+=`<tr><td><b>Źródło GPW (ESPI/EBI)</b></td><td style="color:#f87171">Brak automatycznego źródła</td><td>Dane finansowe GPW nie są automatycznie pobierane</td></tr>`;
-  html+=`<tr><td><b>Firebase</b></td><td style="color:#34d399">Połączono</td><td>Odczyt i zapis w węźle kalkulator_emerytalny_analiza_fundamentalna</td></tr>`;
+  let html='<div style="margin-top:8px"><b>Status źródeł danych (analiza fundamentalna):</b></div>';
+  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Źródło</th><th>Zakres</th><th>Status</th><th>Uwagi</th></tr></thead><tbody>';
+  html+=`<tr><td><b>Yahoo Finance</b></td><td>Ceny, dywidendy, kapitalizacja (GPW+USA)</td><td style="color:${hasYahoo?'#34d399':'#f87171'};font-weight:600">${hasYahoo?'AKTYWNE':'BRAK DANYCH'}</td><td>Historia cen, wypłaty dywidend, stopy dywidendy</td></tr>`;
+  html+=`<tr><td><b>SEC EDGAR</b></td><td>Sprawozdania finansowe (tylko USA)</td><td style="color:${hasSec?'#34d399':'#f87171'};font-weight:600">${hasSec?'AKTYWNE':'BRAK DANYCH'}</td><td>Company Facts, 10-K, 10-Q</td></tr>`;
+  html+=`<tr><td><b>Finnhub</b></td><td>Profil, wskaźniki, sprawozdania, rekomendacje (GPW+USA)</td><td style="color:${hasFinnhub?'#34d399':'#f87171'};font-weight:600">${hasFinnhub?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Quote, Profile, Metrics, Financials, Recommendations</td></tr>`;
+  html+=`<tr><td><b>Twelve Data</b></td><td>Cena, RSI(14), EMA(200) (GPW+USA)</td><td style="color:${hasTwelve?'#34d399':'#f87171'};font-weight:600">${hasTwelve?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Wskaźniki techniczne</td></tr>`;
+  html+=`<tr><td><b>FMP</b></td><td>Profil, metryki TTM, DCF (GPW+USA)</td><td style="color:${hasFmp?'#34d399':'#f87171'};font-weight:600">${hasFmp?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Key metrics, DCF, profile</td></tr>`;
+  html+=`<tr><td><b>Alpha Vantage</b></td><td>OVERVIEW, DIVIDENDS (GPW+USA, rotacja)</td><td style="color:${hasAlpha?'#34d399':'#f87171'};font-weight:600">${hasAlpha?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Dane fundamentalne, historia dywidend</td></tr>`;
+  html+=`<tr><td><b>Źródło GPW</b></td><td>Dane finansowe spółek GPW</td><td style="color:${(hasFinnhub||hasTwelve||hasFmp||hasAlpha||hasYahoo)?'#34d399':'#f87171'};font-weight:600">${(hasFinnhub||hasTwelve||hasFmp||hasAlpha||hasYahoo)?'AKTYWNE (przez zagraniczne API)':'BRAK AUTOMATYCZNEGO ŹRÓDŁA'}</td><td>Finnhub, Twelve Data, FMP, Alpha Vantage, Yahoo Finance dla symboli .WA</td></tr>`;
+  html+=`<tr><td><b>Firebase</b></td><td>Zapis analiz fundamentalnych</td><td style="color:#34d399;font-weight:600">Połączono</td><td>Węzeł kalkulator_emerytalny_analiza_fundamentalna</td></tr>`;
   html+='</tbody></table>';
 
   // Statystyki
@@ -4955,7 +4963,38 @@ function fundRenderDiagnostics(){
       <td style="font-size:.62rem;color:var(--muted)">${errs}${warn}</td></tr>`;
   });
   html+='</tbody></table>';
+
+  // Status kalendarza dywidendowego
+  html+='<div style="margin-top:16px"><b>Status kalendarza dywidendowego (z Firebase):</b></div>';
+  html+='<div id="divCalendarDiagnostics" style="margin-top:8px;font-size:.68rem;color:var(--muted)">Ładowanie statusu kalendarza…</div>';
+
   cont.innerHTML=html;
+
+  // Ładuj status kalendarza z Firebase
+  loadCalendarDiagnostics();
+}
+
+async function loadCalendarDiagnostics(){
+  const cont=$('divCalendarDiagnostics');
+  if(!cont) return;
+  try{
+    const url = FB_DB_URL + '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
+    const res = await fetch(url, {headers:{'Accept':'application/json'}});
+    if(res.status===401){ cont.innerHTML='<span style="color:var(--red)">❌ Brak dostępu do statusu kalendarza (401). Opublikuj reguły Firebase z węzłem kalkulator_emerytalny_kalendarz_dywidendowy_status.</span>'; return; }
+    if(!res.ok){ cont.innerHTML='<span style="color:var(--red)">❌ Błąd HTTP '+res.status+' przy pobieraniu statusu kalendarza.</span>'; return; }
+    const st = await res.json() || {};
+    let chtml='<table class="div-table" style="margin-top:8px"><thead><tr><th>Źródło</th><th>Liczba wydarzeń</th><th>Status</th><th>Ostatnia aktualizacja</th><th>Błędy</th></tr></thead><tbody>';
+    const sources = st.sources || {};
+    Object.keys(sources).forEach(src=>{
+      const s = sources[src];
+      chtml+=`<tr><td><b>${src}</b></td><td>${s.count||0}</td><td style="color:${s.status==='OK'?'#34d399':(s.status==='BRAK_KLUCZA_API'?'#fbbf24':'#f87171')}">${s.status||'—'}</td><td>${s.lastRun?new Date(s.lastRun).toLocaleString('pl-PL'):'—'}</td><td style="font-size:.64rem;color:var(--muted)">${s.error||'—'}</td></tr>`;
+    });
+    chtml+='</tbody></table>';
+    chtml+='<div style="margin-top:6px"><b>Łącznie wydarzeń:</b> '+st.totalEvents+' | <b>Status ogólny:</b> '+st.status+' | <b>Ostatnia aktualizacja:</b> '+(st._lastUpdated?new Date(st._lastUpdated).toLocaleString('pl-PL'):'—')+'</div>';
+    cont.innerHTML=chtml;
+  }catch(e){
+    cont.innerHTML='<span style="color:var(--red)">❌ Błąd ładowania statusu kalendarza: '+e.message+'</span>';
+  }
 }
 
 function fundRenderHistory(){

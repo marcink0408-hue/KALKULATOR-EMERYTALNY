@@ -12,6 +12,11 @@ const MARKET_DATA_PATH = '/kalkulator_emerytalny_dane_rynkowe.json';
 
 const FX_KEY = '_FX_USD_PLN';
 
+const FINNHUB_API_KEY = process.env.FINNHUB_API_KEY || '';
+const TWELVEDATA_API_KEY = process.env.TWELVEDATA_API_KEY || '';
+const FMP_API_KEY = process.env.FMP_API_KEY || '';
+const ALPHAVANTAGE_API_KEY = process.env.ALPHAVANTAGE_API_KEY || '';
+
 function firebaseKey(ticker) {
   return ticker.replace(/\./g, '_');
 }
@@ -45,6 +50,130 @@ const HEADERS = {
 };
 
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/** Finnhub: quote, profile, metrics, financials, recommendations */
+async function finnhubQuote(ticker) {
+  if (!FINNHUB_API_KEY) return null;
+  try {
+    const res = await fetch(`https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(ticker)}&token=${FINNHUB_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function finnhubProfile(ticker) {
+  if (!FINNHUB_API_KEY) return null;
+  try {
+    const res = await fetch(`https://finnhub.io/api/v1/stock/profile2?symbol=${encodeURIComponent(ticker)}&token=${FINNHUB_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function finnhubMetrics(ticker) {
+  if (!FINNHUB_API_KEY) return null;
+  try {
+    const res = await fetch(`https://finnhub.io/api/v1/stock/metric?symbol=${encodeURIComponent(ticker)}&metric=all&token=${FINNHUB_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function finnhubFinancials(ticker) {
+  if (!FINNHUB_API_KEY) return null;
+  try {
+    const res = await fetch(`https://finnhub.io/api/v1/stock/financials-reported?symbol=${encodeURIComponent(ticker)}&token=${FINNHUB_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function finnhubRecommendations(ticker) {
+  if (!FINNHUB_API_KEY) return null;
+  try {
+    const res = await fetch(`https://finnhub.io/api/v1/stock/recommendation?symbol=${encodeURIComponent(ticker)}&token=${FINNHUB_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+
+/** Twelve Data: quote, RSI(14), EMA(200), time series */
+async function twelveQuote(ticker) {
+  if (!TWELVEDATA_API_KEY) return null;
+  try {
+    const res = await fetch(`https://api.twelvedata.com/quote?symbol=${encodeURIComponent(ticker)}&apikey=${TWELVEDATA_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function twelveRSI(ticker) {
+  if (!TWELVEDATA_API_KEY) return null;
+  try {
+    const res = await fetch(`https://api.twelvedata.com/rsi?symbol=${encodeURIComponent(ticker)}&interval=1day&time_period=14&apikey=${TWELVEDATA_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function twelveEMA(ticker) {
+  if (!TWELVEDATA_API_KEY) return null;
+  try {
+    const res = await fetch(`https://api.twelvedata.com/ema?symbol=${encodeURIComponent(ticker)}&interval=1day&time_period=200&apikey=${TWELVEDATA_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+
+/** FMP: profile, metrics, DCF, dividends */
+async function fmpProfile(ticker) {
+  if (!FMP_API_KEY) return null;
+  try {
+    const res = await fetch(`https://financialmodelingprep.com/stable/profile?symbol=${encodeURIComponent(ticker)}&apikey=${FMP_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function fmpMetrics(ticker) {
+  if (!FMP_API_KEY) return null;
+  try {
+    const res = await fetch(`https://financialmodelingprep.com/stable/key-metrics-ttm?symbol=${encodeURIComponent(ticker)}&apikey=${FMP_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function fmpDCF(ticker) {
+  if (!FMP_API_KEY) return null;
+  try {
+    const res = await fetch(`https://financialmodelingprep.com/stable/discounted-cash-flow?symbol=${encodeURIComponent(ticker)}&apikey=${FMP_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+
+/** Alpha Vantage: OVERVIEW, DIVIDENDS */
+async function alphaOverview(ticker) {
+  if (!ALPHAVANTAGE_API_KEY) return null;
+  try {
+    const res = await fetch(`https://www.alphavantage.co/query?function=OVERVIEW&symbol=${encodeURIComponent(ticker)}&apikey=${ALPHAVANTAGE_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+async function alphaDividends(ticker) {
+  if (!ALPHAVANTAGE_API_KEY) return null;
+  try {
+    const res = await fetch(`https://www.alphavantage.co/query?function=DIVIDENDS&symbol=${encodeURIComponent(ticker)}&apikey=${ALPHAVANTAGE_API_KEY}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
+
+/** Yahoo Finance: chart with dividends */
+async function yahooChartDividends(ticker, market) {
+  try {
+    const yahooTicker = market === 'GPW' ? ticker + '.WA' : ticker;
+    const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooTicker)}?range=2y&events=div`, {
+      headers: { 'User-Agent': HEADERS['User-Agent'] }
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (e) { return null; }
+}
 
 async function fetchJson(url, maxRetries = 2) {
   let lastErr = null;
@@ -235,8 +364,91 @@ async function analyzeTicker(tickerInfo, marketData) {
       result.warning = 'Brak identyfikatora CIK w SEC EDGAR';
     }
   } else {
-    result.errors.push('Dane finansowe GPW: brak automatycznego źródła (ESPI/EBI)');
-    result.warning = 'Brak automatycznego źródła danych finansowych dla GPW';
+    // GPW – użyj dostępnych źródeł: Finnhub, Twelve Data, FMP, Alpha Vantage, Yahoo Finance
+    const gpwTicker = ticker.endsWith('.WA') ? ticker : ticker + '.WA';
+
+    // Finnhub
+    const fhProfile = await finnhubProfile(gpwTicker);
+    if (fhProfile) {
+      result.sources.push('Finnhub (profil spółki)');
+      result.finnhubProfile = fhProfile;
+      if (fhProfile.marketCapitalization) result.marketCap = fhProfile.marketCapitalization;
+    }
+    const fhMetrics = await finnhubMetrics(gpwTicker);
+    if (fhMetrics && fhMetrics.metric) {
+      result.sources.push('Finnhub (wskaźniki fundamentalne)');
+      result.finnhubMetrics = fhMetrics.metric;
+    }
+    const fhFinancials = await finnhubFinancials(gpwTicker);
+    if (fhFinancials && fhFinancials.data) {
+      result.sources.push('Finnhub (sprawozdania finansowe)');
+      result.finnhubFinancials = fhFinancials.data;
+    }
+    const fhRec = await finnhubRecommendations(gpwTicker);
+    if (fhRec) {
+      result.sources.push('Finnhub (rekomendacje analityków)');
+      result.finnhubRecommendations = fhRec;
+    }
+
+    // Twelve Data
+    const tdQuote = await twelveQuote(gpwTicker);
+    if (tdQuote) {
+      result.sources.push('Twelve Data (cena, dane techniczne)');
+      result.twelveQuote = tdQuote;
+    }
+    const tdRSI = await twelveRSI(gpwTicker);
+    if (tdRSI && tdRSI.values) {
+      result.sources.push('Twelve Data (RSI(14))');
+      result.twelveRSI = tdRSI.values[0] || null;
+    }
+    const tdEMA = await twelveEMA(gpwTicker);
+    if (tdEMA && tdEMA.values) {
+      result.sources.push('Twelve Data (EMA(200))');
+      result.twelveEMA = tdEMA.values[0] || null;
+    }
+
+    // FMP
+    const fmpProf = await fmpProfile(gpwTicker);
+    if (fmpProf && Array.isArray(fmpProf) && fmpProf[0]) {
+      result.sources.push('FMP (profil, wycena)');
+      result.fmpProfile = fmpProf[0];
+    }
+    const fmpMet = await fmpMetrics(gpwTicker);
+    if (fmpMet && Array.isArray(fmpMet) && fmpMet[0]) {
+      result.sources.push('FMP (metryki TTM)');
+      result.fmpMetrics = fmpMet[0];
+    }
+    const fmpDcf = await fmpDCF(gpwTicker);
+    if (fmpDcf && Array.isArray(fmpDcf) && fmpDcf[0]) {
+      result.sources.push('FMP (DCF)');
+      result.fmpDCF = fmpDcf[0];
+    }
+
+    // Alpha Vantage
+    const avOverview = await alphaOverview(gpwTicker);
+    if (avOverview && avOverview.Symbol) {
+      result.sources.push('Alpha Vantage (OVERVIEW)');
+      result.alphaOverview = avOverview;
+    }
+    const avDiv = await alphaDividends(gpwTicker);
+    if (avDiv) {
+      result.sources.push('Alpha Vantage (DIVIDENDS)');
+      result.alphaDividends = avDiv;
+    }
+
+    // Yahoo Finance – historia dywidend
+    const yahooChart = await yahooChartDividends(ticker, market);
+    if (yahooChart && yahooChart.chart?.result?.[0]) {
+      result.sources.push('Yahoo Finance (historia cen i dywidend)');
+      result.yahooChart = yahooChart.chart.result[0];
+    }
+
+    if (result.sources.length === 0) {
+      result.errors.push('Dane finansowe GPW: żadne źródło nie zwróciło danych');
+      result.warning = 'Brak danych finansowych dla GPW z dostępnych źródeł';
+    } else {
+      result.dataCompleteness.financials = true;
+    }
   }
 
   const fin = {};

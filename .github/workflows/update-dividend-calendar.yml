@@ -21,9 +21,14 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Fetch dividend calendar from GPWAlert and update Firebase
+      - name: Fetch dividend calendar from all sources and update Firebase
         env:
           FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+          EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
         run: node .github/scripts/update-dividend-calendar.js
 
       - name: Show workflow summary
