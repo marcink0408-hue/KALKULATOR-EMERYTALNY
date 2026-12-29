@@ -2,16 +2,20 @@ name: Update Dividend Calendar
 
 on:
   schedule:
-    - cron: '0 8 * * *'   # codziennie o 8:00 UTC
-    - cron: '0 20 * * *'  # codziennie o 20:00 UTC
+    - cron: '0 9 * * *'   # codziennie o 9:00 UTC (przed sesją USA)
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: dividend-calendar
+  cancel-in-progress: false
+
 jobs:
   update-dividend-calendar:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,16 +25,13 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Fetch dividend calendar from all sources and update Firebase
+      - name: Fetch dividend calendar from Alpha Vantage + FMP (USA) + Yahoo Finance (GPW) and update Firebase
         env:
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
-          EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
           ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
-          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
-          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
         run: node .github/scripts/update-dividend-calendar.js
 
       - name: Show workflow summary
-        run: echo "✅ Aktualizacja kalendarza dywidend z GPWAlert zakończona. Sprawdź logi wyżej dla szczegółów."
+        run: echo "✅ Kalendarz dywidend Dividend Hub zakończony. Sprawdź logi wyżej dla szczegółów i zapisu do Firebase (węzeł kalkulator_emerytalny_dane_rynkowe/dividend_hub/calendar)."

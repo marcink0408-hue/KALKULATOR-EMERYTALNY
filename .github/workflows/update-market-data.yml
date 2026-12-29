@@ -2,16 +2,21 @@ name: Update Dividend Market Data
 
 on:
   schedule:
-    - cron: '0 17 * * *'
-    - cron: '0 22 * * *'
+    - cron: '0 17 * * 1-5'   # dni robocze 17:00 UTC (sesja USA)
+    - cron: '0 22 * * 1-5'   # dni robocze 22:00 UTC (zamknięcie USA)
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: dividend-market-data
+  cancel-in-progress: false
+
 jobs:
   update-market-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -21,10 +26,13 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Fetch market data from Yahoo Finance and update Firebase
+      - name: Fetch market data from Finnhub (USA) + Twelve Data (GPW) and update Firebase
         env:
-          FIREBASE_DB_URL: https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
         run: node .github/scripts/update-market-data.js
 
       - name: Show workflow summary
-        run: echo "✅ Synchronizacja danych rynkowych zakończona. Sprawdź logi wyżej dla szczegółów pobierania z Yahoo Finance i zapisu do Firebase (węzeł kalkulator_emerytalny_dane_rynkowe)."
+        run: echo "✅ Dane rynkowe Dividend Hub zakończone. Sprawdź logi wyżej dla szczegółów pobierania i zapisu do Firebase (węzeł kalkulator_emerytalny_dane_rynkowe/dividend_hub/market_data)."

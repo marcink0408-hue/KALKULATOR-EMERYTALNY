@@ -487,6 +487,93 @@ if (typeof init === 'function') {
   init();
 }
 window.divSyncMarketData = divSyncMarketData;
+/* ================== WINDOW.DIVIDENDHUB ================== */
+window.DividendHub = (function() {
+  const hub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null, initialized: false, listeners: [] };
+  function esc(t){ if(t==null) return ''; const d=document.createElement('div'); d.textContent=String(t); return d.innerHTML; }
+  function fmtNum(v,d){ if(v==null||!Number.isFinite(Number(v))) return 'N/D'; return Number(v).toLocaleString('pl-PL',{minimumFractionDigits:d||2,maximumFractionDigits:d||2}); }
+  function fmtPct(v){ if(v==null||!Number.isFinite(Number(v))) return 'N/D'; return Number(v).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%'; }
+  return hub;
+})();
+window.DividendHub.init=function(){
+  if(window.DividendHub.initialized) return; window.DividendHub.initialized=true;
+  const btn=document.getElementById('btn-refresh-firebase');
+  if(btn) btn.addEventListener('click',function(){ window.DividendHub.refresh(); });
+  window.DividendHub.refresh();
+};
+window.DividendHub.refresh=async function(){
+  const url=(window.FB_DB_URL||'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app')+'/kalkulator_emerytalny_dane_rynkowe/dividend_hub.json';
+  try{
+    const ctrl=new AbortController(); const timeout=setTimeout(()=>ctrl.abort(),15000);
+    const res=await fetch(url,{signal:ctrl.signal,headers:{'Accept':'application/json'}});
+    clearTimeout(timeout);
+    if(!res.ok){ window.DividendHub.renderDiagnostics({error:'HTTP '+res.status}); return; }
+    const data=await res.json()||{};
+    window.DividendHub.stocks=data.stocks||{};
+    window.DividendHub.calendar=data.calendar||[];
+    window.DividendHub.calendarIpo=data.calendarIpo||[];
+    window.DividendHub.meta=data.meta||null;
+    window.DividendHub.lastUpdated=data.meta&&data.meta.lastRun?data.meta.lastRun:null;
+    window.DividendHub.renderAll();
+    window.DividendHub.listeners.forEach(fn=>{try{fn(window.DividendHub);}catch(e){}});
+  }catch(e){ window.DividendHub.renderDiagnostics({error:e.message}); }
+};
+window.DividendHub.fillAnalysisForms=function(ticker){
+  if(!ticker){ alert('Podaj ticker spółki.'); return; }
+  const key=String(ticker).replace(/\./g,'_');
+  let rec=window.DividendHub.stocks[key]||window.DividendHub.stocks[ticker];
+  if(!rec){ for(const k of Object.keys(window.DividendHub.stocks)){ if(window.DividendHub.stocks[k]&&window.DividendHub.stocks[k].ticker===ticker){ rec=window.DividendHub.stocks[k]; break; } } }
+  if(!rec){ alert('Spółka '+esc(ticker)+' nie znaleziona w Dividend Hub.'); return; }
+  function set(id,val){
+    const el=document.getElementById(id); if(!el) return;
+    if(val==null||val===''){ el.value=''; return; }
+    if(id==='astPrice'||id==='altPrice') el.value=fmtNum(val,2);
+    else if(id==='astPe'||id==='altPe') el.value=fmtNum(val,2);
+    else if(id==='astDivYield'||id==='altDivYield') el.value=fmtPct(val);
+    else if(id==='astPayout'||id==='altPayout') el.value=fmtPct(val);
+    else if(id==='astExDiv'||id==='altExDiv') el.value=val||'';
+    else el.value=val;
+  }
+  set('astTicker',rec.ticker); set('astPrice',rec.price); set('astRsi',rec.rsi14);
+  set('astPe',rec.pe); set('astPayout',rec.payoutRatio); set('astDivYield',rec.dividendYield);
+  set('astExDiv',rec.exDividendDate);
+};
+window.DividendHub.on=function(fn){ window.DividendHub.listeners.push(fn); };
+window.DividendHub.renderAll=function(){ window.DividendHub.renderDiagnostics(); window.DividendHub.renderTabs(); };
+window.DividendHub.renderDiagnostics=function(opts){
+  const cont=document.getElementById('fundContentDiagnostics'); if(!cont) return;
+  const meta=window.DividendHub.meta||{}; const prov=meta.providerStatus||{};
+  const err=opts&&opts.error;
+  let html='<table class="div-table" style="margin-top:8px;"><thead><tr><th>Źródło</th><th>Zakres</th><th>Status</th><th>Ostatnia aktualizacja</th><th>Rekordy</th><th>Uwagi</th></tr></thead><tbody>';
+  const rows=[
+    ['Finnhub (USA)','Ceny, wskaźniki, profile',prov.finnhub||'—',meta.lastRun?'TAK':'—',(meta.activeCount&&meta.activeCount.usa)?meta.activeCount.usa+' spółek':'—','Darmowy plan: 60 zapytań/min'],
+    ['Twelve Data (GPW)','Ceny, RSI14, EMA200',prov.twelveData||'—',meta.lastRun?'TAK':'—',(meta.activeCount&&meta.activeCount.gpw)?meta.activeCount.gpw+' spółek':'—','Darmowy plan: 8 zapytań/min'],
+    ['Alpha Vantage (USA)','Dywidendy, OVERVIEW',prov.alphaVantage||'—',meta.lastRun?'TAK':'—',meta.calendarCounts?meta.calendarCounts.alphaVantage+' zapytań':'—','Darmowy plan: 25 zapytań/dzień'],
+    ['FMP (USA)','Profile, metryki, DCF, dywidendy',prov.fmp||'—',meta.lastRun?'TAK':'—',meta.calendarCounts?meta.calendarCounts.fmp+' zapytań':'—','Darmowy plan: 250 zapytań/dzień'],
+    ['Yahoo Finance (GPW+USA)','Ceny, historia dywidend, stopy',prov.yahooFinance||'—',meta.lastRun?'TAK':'—',meta.activeCount?meta.activeCount.total+' spółek':'—','Brak klucza API, rate-limit'],
+    ['Firebase','Zapis do /kalkulator_emerytalny_dane_rynkowe/dividend_hub',err?'BŁĄD ('+err+')':'Połączono',meta.lastRun?'TAK':'—',Object.keys(window.DividendHub.stocks).length+' spółek','Tylko podwęzeł dividend_hub, bez nadpisywania']
+  ];
+  rows.forEach(r=>{ html+='<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td><span class="badge '+(err?'badge-bad':'badge-ok')+'">'+esc(r[2])+'</span></td><td>'+esc(r[3])+'</td><td>'+esc(r[4])+'</td><td style="font-size:.65rem;color:var(--muted);">'+esc(r[5])+'</td></tr>'; });
+  html+='</tbody></table>';
+  if(window.DividendHub.lastUpdated) html+='<div style="margin-top:8px;font-size:.72rem;color:var(--muted);">Ostatnia synchronizacja: '+esc(new Date(window.DividendHub.lastUpdated).toLocaleString('pl-PL'))+'</div>';
+  cont.innerHTML=html;
+};
+window.DividendHub.renderTabs=function(){
+  const tbodyQ=document.getElementById('tab-quality-body');
+  if(tbodyQ&&Object.keys(window.DividendHub.stocks).length>0){
+    tbodyQ.innerHTML='';
+    Object.values(window.DividendHub.stocks).slice(0,50).forEach(s=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td class="stock-name">'+esc(s.ticker)+'</td><td>'+esc(s.market)+'</td><td>'+esc(s.currency)+'</td><td>'+fmtNum(s.price)+'</td><td>'+fmtPct((s.roe||0)*100)+'</td><td>'+fmtNum(s.debtToEquity)+'</td><td>'+fmtPct((s.payoutRatio||0)*100)+'</td><td>'+fmtPct(s.dividendYield)+'</td><td>'+(s.dividendQuality?s.dividendQuality.score:'N/D')+'</td><td>'+(s.dividendQuality?s.dividendQuality.class:'N/D')+'</td>';
+      tbodyQ.appendChild(tr);
+    });
+  }
+};
+if(typeof document!=='undefined'&&document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',function(){ window.DividendHub.init(); });
+} else {
+  window.DividendHub.init();
+}
 </script>
 <style>
 :root{
@@ -852,6 +939,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
       <p>Zaznacz instrumenty, wpisz kwoty, zapisuj warianty i porównuj je między użytkownikami.</p>
     </div>
     <div id="cloudStatus">☁️ Łączenie z chmurą…</div>
+<button id="btn-refresh-firebase" class="btn-small" style="margin-left:10px;padding:6px 10px;font-size:.78rem">⟳ Odśwież Firebase</button>
   </header>
 
   <div class="tabs">
@@ -4201,6 +4289,10 @@ function astLoadFromCatalog(){
   const c=window.dividendCatalog.find(x=>x.ticker===t);
   if(!c){alert('Spółka nie znaleziona w katalogu.');return;}
   document.getElementById('astPrice').value=c.price||0;
+  if(typeof window.DividendHub==='object'&&typeof window.DividendHub.fillAnalysisForms==='function'){
+    window.DividendHub.fillAnalysisForms(t);
+  }
+}
   document.getElementById('astDiv').value=c.divPerShare!=null?c.divPerShare:(c.dividendYield?c.price*c.dividendYield/100:0);
   document.getElementById('astExDate').value=c.exDate||'';
   document.getElementById('astRsi').value=c.rsi!=null?c.rsi:50;
@@ -4256,6 +4348,10 @@ function altLoadFromCatalog(){
   const c=window.dividendCatalog.find(x=>x.ticker===t);
   if(!c){alert('Spółka nie znaleziona w katalogu.');return;}
   document.getElementById('altYears').value=c.consecutiveYears!=null?c.consecutiveYears:0;
+  if(typeof window.DividendHub==='object'&&typeof window.DividendHub.fillAnalysisForms==='function'){
+    window.DividendHub.fillAnalysisForms(t);
+  }
+}
   document.getElementById('altPayout').value=c.payoutRatio!=null?c.payoutRatio:60;
   document.getElementById('altYield').value=c.dividendYield!=null?c.dividendYield:4;
   document.getElementById('altPe').value=c.pe!=null?c.pe:15;
