@@ -88,7 +88,7 @@ const FB_DB_URL = 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebased
 const FB_PATH = 'kalkulator_emerytalny_dane_rynkowe';
 
 // Udostępnij konfigurację Firebase globalnie, aby funkcje spoza modułu
-// (divRefreshCalendar, fundRefreshFromFirebase itp.) mogły z niej korzystać.
+// (divRefreshCalendar itp.) mogły z niej korzystać.
 window.FB_DB_URL = FB_DB_URL;
 window.FB_PATH = FB_PATH;
 
@@ -1012,7 +1012,6 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <label>Obecny wiek (wyliczany)</label>
           <input type="number" id="currentAge" value="47" readonly style="opacity:.8">
         </div>
-      </div>
       <div class="grid-4">
         <div class="field">
           <label>Wiek emerytalny</label>
@@ -1495,7 +1494,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <button class="btn" onclick="divShowSection('analysisST')" id="divBtnAnalysisST" style="display:none">🔬 Analiza krótka</button>
         <button class="btn" onclick="divShowSection('analysisLT')" id="divBtnAnalysisLT" style="display:none">🎯 Analiza długa</button>
         <button class="btn" onclick="divShowSection('charts')" id="divBtnCharts" style="display:none">📊 Wykresy portfela</button>
-        <button class="btn" onclick="divShowSection('fundamental')" id="divBtnFundamental">🔬 ANALIZA FUNDAMENTALNA</button>
+      </div>
       </div>
 
       <div id="divSecCatalog" class="div-box" style="display:none">
@@ -1592,7 +1591,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div class="div-field"><label>Łączny kapitał</label><span id="divCashTotal" style="color:var(--text);font-weight:600">0,00 zł</span></div>
         </div>
 
-        <!-- KALENDARZ DYWIDEND – niezależny od analizy fundamentalnej -->
+        <!-- KALENDARZ DYWIDENDOWY -->
         <div id="divSecCalendar" class="div-box" style="margin:8px 0">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
             <div class="div-title">📅 Kalendarz Dywidendowy – nadchodzące terminy zakupu</div>
@@ -1601,12 +1600,11 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           </div>
           <!-- Filtry kalendarza -->
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="text" id="divCalendarSearch" placeholder="Szukaj spółki / tickera…" style="padding:4px 8px;font-size:.72rem;width:220px;border:1px solid var(--border);border-radius:4px;background:var(--card)" oninput="divRenderCalendar()">
             <button class="btn-small" onclick="divFilterCalendar('all')" id="divFilterAll">Wszystkie</button>
             <button class="btn-small" onclick="divFilterCalendar('gpw')" id="divFilterGpw">GPW</button>
-            <button class="btn-small" onclick="divFilterCalendar('usa')" id="divFilterUsa">USA</button>
-            <button class="btn-small" onclick="divFilterCalendar('buyable')" id="divFilterBuyable">Można kupić z prawem</button>
-            <button class="btn-small" onclick="divFilterCalendar('upcoming')" id="divFilterUpcoming">Nadchodzące</button>
           </div>
+          <div id="divCalendarSource" style="font-size:.68rem;color:var(--muted);margin:0 0 4px 0">Źródło: — | aktualizacja: —</div>
           <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z Firebase…</div>
           <div id="divCalendarList" style="font-size:.72rem"></div>
         </div>
@@ -1848,57 +1846,6 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <div style="margin-top:10px" id="chartsNote" class="empty"></div>
       </div>
 
-      <!-- ===== SEKCJA: ANALIZA FUNDAMENTALNA ===== -->
-      <div id="divSecFundamental" class="div-box" style="display:none">
-        <div class="div-title">🔬 Analiza Fundamentalna — GPW + USA</div>
-        <div class="div-sub">Automatyczna ocena fundamentalna 18 spółek. Dane z Yahoo Finance (cena, dywidendy) oraz SEC EDGAR (10-K/10-Q dla spółek USA). Wyniki zapisywane centralnie w Firebase.</div>
-
-        <!-- Status panel -->
-        <div id="fundStatusPanel" style="margin:8px 0;padding:10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:8px;font-size:.72rem">
-          <div style="display:flex;gap:16px;flex-wrap:wrap">
-            <div><b>Ostatnia analiza:</b> <span id="fundLastUpdate">—</span></div>
-            <div><b>Ukończone:</b> <span id="fundCountOk" style="color:#34d399">—</span> / 18</div>
-            <div><b>Niepełne:</b> <span id="fundCountPartial" style="color:#f59e0b">—</span></div>
-            <div><b>Błędy:</b> <span id="fundCountFail" style="color:#ef4444">—</span></div>
-          </div>
-          <div style="margin-top:6px;display:flex;gap:16px;flex-wrap:wrap">
-            <div><b>Yahoo Finance:</b> <span id="fundSrcYahoo" style="color:var(--muted)">—</span></div>
-            <div><b>SEC EDGAR:</b> <span id="fundSrcSec" style="color:var(--muted)">—</span></div>
-            <div><b>Źródło GPW:</b> <span id="fundSrcGpw" style="color:var(--muted)">—</span></div>
-            <div><b>Firebase:</b> <span id="fundSrcFirebase" style="color:var(--muted)">—</span></div>
-          </div>
-        </div>
-
-        <!-- Actions -->
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
-          <button class="btn" onclick="fundRunAnalysis('all')">▶ Analizuj wszystkie spółki</button>
-          <button class="btn secondary" onclick="fundRefreshFromFirebase()">↻ Odśwież z Firebase</button>
-          <span id="fundActionMsg" style="color:var(--muted);font-size:.72rem;align-self:center"></span>
-        </div>
-
-        <!-- Tabs within section -->
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;border-bottom:1px solid var(--border);padding-bottom:6px">
-          <button class="btn-small" onclick="fundTab('overview')" id="fundTabOverview" style="border-bottom:2px solid #3b82f6">📊 Przegląd jakości</button>
-          <button class="btn-small" onclick="fundTab('ranking')" id="fundTabRanking">🏆 Ranking fundamentalny</button>
-          <button class="btn-small" onclick="fundTab('valuation')" id="fundTabValuation">💰 Wycena</button>
-          <button class="btn-small" onclick="fundTab('dividends')" id="fundTabDividends">📈 Dywidendy</button>
-          <button class="btn-small" onclick="fundTab('opportunities')" id="fundTabOpportunities">💡 Okazje</button>
-          <button class="btn-small" onclick="fundTab('portfolio')" id="fundTabPortfolio">📂 Monitoring portfela</button>
-          <button class="btn-small" onclick="fundTab('reports')" id="fundTabReports">📋 Raporty spółek</button>
-          <button class="btn-small" onclick="fundTab('diagnostics')" id="fundTabDiagnostics">⚙️ Diagnostyka</button>
-          <button class="btn-small" onclick="fundTab('history')" id="fundTabHistory">📜 Historia analiz</button>
-        </div>
-
-        <div id="fundContentOverview" class="fund-tab-content"></div>
-        <div id="fundContentRanking" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentValuation" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentDividends" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentOpportunities" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentPortfolio" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentReports" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentDiagnostics" class="fund-tab-content" style="display:none"></div>
-        <div id="fundContentHistory" class="fund-tab-content" style="display:none"></div>
-      </div>
     </div>
   </div>
 </div>
@@ -2712,7 +2659,7 @@ function divSetSort(field){
 }
 
 function divShowSection(section){
-  ['catalog','portfolio','engine','reports','ranking','schedule','analysisST','analysisLT','charts','fundamental'].forEach(s=>{
+  ['catalog','portfolio','engine','reports','ranking','schedule','analysisST','analysisLT','charts'].forEach(s=>{
     const el=$('divSec'+s.charAt(0).toUpperCase()+s.slice(1));
     const btn=$('divBtn'+s.charAt(0).toUpperCase()+s.slice(1));
     if(el){ el.style.display = (s===section)?'block':'none'; }
@@ -2721,8 +2668,7 @@ function divShowSection(section){
   if(section==='ranking'){ rankRender(); }
   if(section==='schedule'){ schedPopulate(); scheduleCompute(); }
   if(section==='charts'){ renderPortfolioCharts(); }
-  if(section==='fundamental'){ fundInit(); }
-}
+  }
 
 function divFilteredCatalog(){
   const m=$('divMarketFilter').value;
@@ -3246,299 +3192,185 @@ window.divCalendarStatus = 'BRAK DANYCH';
 
 window.divCalendarFilter = 'all';
 
-function divRefreshCalendar() {
-  const statusEl = $('divCalendarStatus');
-  const listEl = $('divCalendarList');
-  const sourceBadge = $('divCalendarSourceBadge');
-  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
-  if (listEl) listEl.innerHTML = '';
-  if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
-  const url = window.FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
-  fetch(url, { headers: { 'Accept': 'application/json' } })
-    .then(async res => {
-      if (res.status === 401) {
-        throw new Error('401_UNAUTHORIZED');
-      }
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
-    })
-    .then(data => {
-      if (!data || Object.keys(data).length === 0) {
-        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
-        return;
-      }
-      const events = Object.keys(data)
-        .filter(key => !key.startsWith('_')) // pominąć klucze metadanych (_lastUpdated, _source, _sourceUrl, _eventCount)
-        .map(key => ({ id: key, ...data[key] }));
-      window.divCalendarData = events;
-      window.divCalendarLastUpdate = data._lastUpdated || null;
-      window.divCalendarStatus = 'AKTUALNE';
-      const source = data._source || 'nieznane';
-      const sourceUrl = data._sourceUrl || '';
-      if (statusEl) {
-        statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' +
-          (window.divCalendarLastUpdate ? ' (akt.: ' + new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') + ')' : '');
-        statusEl.style.color = 'var(--green)';
-      }
-      if (sourceBadge) {
-        sourceBadge.textContent = 'Źródło: ' + source + (sourceUrl ? ' (' + sourceUrl.replace('https://','').replace('http://','').split('/')[0] + ')' : '');
-        sourceBadge.style.color = 'var(--green)';
-      }
-      // Również pobierz status źródła z osobnego węzła
-      divRefreshCalendarStatus();
-      divRenderCalendar();
-    })
-    .catch(err => {
-      console.warn('Błąd kalendarza:', err.message);
-      if (err.message === '401_UNAUTHORIZED') {
-        if (statusEl) {
-          statusEl.textContent = '❌ Brak dostępu do kalendarza (401). Dodaj regułę odczytu dla węzła kalkulator_emerytalny_kalendarz_dywidendowy w Firebase Console.';
-          statusEl.style.color = 'var(--red)';
-        }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd 401'; sourceBadge.style.color = 'var(--red)'; }
-      } else {
-        if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
-      }
-      if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
-    });
-}
+function divRefreshCalendar() {
+  const statusEl = $('divCalendarStatus');
+  const listEl = $('divCalendarList');
+  const sourceBadge = $('divCalendarSourceBadge');
+  const sourceLine = $('divCalendarSource');
+  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
+  if (listEl) listEl.innerHTML = '';
+  if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
+  if (sourceLine) sourceLine.textContent = 'Źródło: — | aktualizacja: —';
+  const url = window.FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
+  fetch(url, { headers: { 'Accept': 'application/json' } })
+    .then(async res => {
+      if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    })
+    .then(data => {
+      if (!data || Object.keys(data).length === 0) {
+        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
+        if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych.</div>';
+        return;
+      }
+      const events = Object.keys(data)
+        .filter(key => !key.startsWith('_'))
+        .map(key => ({ id: key, ...data[key] }));
+      window.divCalendarData = events;
+      window.divCalendarLastUpdate = data._lastUpdated || null;
+      window.divCalendarStatus = 'AKTUALNE';
+      const source = data._source || 'nieznane';
+      const sourceUrl = data._sourceUrl || '';
+      const updated = window.divCalendarLastUpdate ? new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') : '—';
+      if (statusEl) {
+        statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
+        statusEl.style.color = 'var(--green)';
+      }
+      if (sourceBadge) {
+        const host = sourceUrl ? sourceUrl.replace('https://','').replace('http://','').split('/')[0] : '';
+        sourceBadge.textContent = 'Źródło: ' + source + (host ? ' (' + host + ')' : '');
+        sourceBadge.style.color = 'var(--green)';
+      }
+      if (sourceLine) {
+        sourceLine.textContent = 'Źródło: ' + source + ' | aktualizacja: ' + updated;
+      }
+      divRenderCalendar();
+    })
+    .catch(err => {
+      console.warn('Błąd kalendarza:', err.message);
+      if (err.message === '401_UNAUTHORIZED') {
+        if (statusEl) { statusEl.textContent = '❌ Brak dostępu do kalendarza (401).'; statusEl.style.color = 'var(--red)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd 401'; sourceBadge.style.color = 'var(--red)'; }
+      } else {
+        if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
+      }
+      if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
+    });
+}
+
+function divCalendarToday() {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+  return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
+function divDaysBetween(a, b) {
+  const da = new Date(a + 'T00:00:00Z');
+  const db = new Date(b + 'T00:00:00Z');
+  return Math.round((db - da) / (1000 * 60 * 60 * 24));
+}
+
+function divFormatDateYMD(dateStr) {
+  if (!dateStr || dateStr === '—') return '—';
+  const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return dateStr;
+  return m[3] + '.' + m[2] + '.' + m[1];
+}
+
+function divFilterCalendar(filter) {
+  window.divCalendarFilter = filter;
+  ['all', 'gpw'].forEach(f => {
+    const btn = $('divFilter' + f.charAt(0).toUpperCase() + f.slice(1));
+    if (btn) { btn.style.background = (f === filter) ? 'var(--blue)' : ''; btn.style.color = (f === filter) ? '#fff' : ''; }
+  });
+  divRenderCalendar();
+}
+
+function divRenderCalendar() {
+  const listEl = $('divCalendarList');
+  if (!listEl) return;
+  const now = divCalendarToday();
+  const input = $('divCalendarSearch');
+  const qs = (input ? input.value : '').toLowerCase().trim();
+  const filter = window.divCalendarFilter || 'all';
+  const confirmed = [];
+  const indicative = [];
+  (window.divCalendarData || []).forEach(ev => {
+    const haystack = ((ev.name || '') + ' ' + (ev.ticker || '')).toLowerCase();
+    if (qs && !haystack.includes(qs)) return;
+    if (filter === 'gpw' && String(ev.market || 'GPW') !== 'GPW') return;
+    if (ev.type === 'POTWIERDZONE') {
+      const d = ev.lastPurchaseDate_parsed || null;
+      if (!d || d < now) return;
+      confirmed.push(ev);
+    } else if (ev.type === 'ORIENTACYJNE') {
+      const d = ev.estimatedPurchaseDate || null;
+      if (!d || d < now) return;
+      indicative.push(ev);
+    }
+  });
+  confirmed.sort((a, b) => String(a.lastPurchaseDate_parsed || '').localeCompare(String(b.lastPurchaseDate_parsed || '')));
+  indicative.sort((a, b) => String(a.estimatedPurchaseDate || '').localeCompare(String(b.estimatedPurchaseDate || '')));
+
+  let html = '';
+  if (confirmed.length > 0) {
+    html += '<div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--green);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✅ Potwierdzone – kup do dnia (' + confirmed.length + ')</div>';
+    confirmed.forEach(ev => { html += divCalendarEventHTML(ev, 'confirmed', now); });
+    html += '</div>';
+  }
+  if (indicative.length > 0) {
+    html += '<div style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">⚠️ Orientacyjne – na podstawie ubiegłego roku, spółka może nie wypłacić (' + indicative.length + ')</div>';
+    const groups = {};
+    indicative.forEach(ev => {
+      const mk = (ev.estimatedPurchaseDate || '').slice(0, 7);
+      if (!groups[mk]) groups[mk] = [];
+      groups[mk].push(ev);
+    });
+    Object.keys(groups).sort().forEach(mk => {
+      const arr = groups[mk];
+      const label = divMonthLabel(arr[0].estimatedPurchaseDate);
+      html += '<div style="font-weight:700;color:var(--text);margin:8px 0 4px 0;padding:2px 6px;background:var(--card);border-radius:4px;display:inline-block">' + label + '</div>';
+      arr.forEach(ev => { html += divCalendarEventHTML(ev, 'indicative', now); });
+    });
+    html += '</div>';
+  }
+  if (html === '') {
+    html = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych pasujących do wyszukiwarki/filtru.</div>';
+  }
+  listEl.innerHTML = html;
+}
+
+function divMonthLabel(dateStr) {
+  if (!dateStr) return '—';
+  const m = Number(dateStr.slice(5, 7));
+  const y = dateStr.slice(0, 4);
+  const pl = ['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
+  return (pl[m - 1] || '?') + ' ' + y;
+}
+
+function divCalendarEventHTML(ev, kind, now) {
+  const ticker = ev.ticker || '—';
+  const name = ev.name || '—';
+  const dateStr = kind === 'confirmed' ? (ev.lastPurchaseDate_parsed || null) : (ev.estimatedPurchaseDate || null);
+  const paymentStr = ev.paymentDate_parsed || '—';
+  const amount = ev.amount != null ? String(ev.amount) + ' ' + (ev.currency || 'PLN') : '—';
+  const yieldVal = ev.dividendYield != null ? String(ev.dividendYield) + '%' : '—';
+  const days = dateStr ? divDaysBetween(now, dateStr) : null;
+  const dateLabel = kind === 'confirmed' ? 'Data zakupu' : 'Szacowana data zakupu';
+  const dateTxt = dateStr ? divFormatDateYMD(dateStr) + (days != null ? ' (' + days + ' dni do terminu)' : '') : '—';
+  let rowStyle = '';
+  if (days != null && days <= 7 && days >= 0) rowStyle = 'border-left:3px solid var(--red);';
+  let html = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;' + rowStyle + '">';
+  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;font-size:.72rem;color:var(--muted);margin-bottom:4px">';
+  html += '<div><strong>Spółka:</strong> <span style="color:var(--text)">' + name + '</span></div>';
+  html += '<div><strong>Ticker:</strong> ' + ticker + '</div>';
+  html += '<div><strong>' + dateLabel + ':</strong> <span style="color:var(--text);font-weight:600">' + dateTxt + '</span></div>';
+  html += '<div><strong>Dzień wypłaty:</strong> ' + paymentStr + '</div>';
+  html += '<div><strong>Kwota:</strong> ' + amount + '</div>';
+  html += '<div><strong>Stopa:</strong> ' + yieldVal + '</div>';
+  html += '</div>';
+  if (ev.source) {
+    html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Źródło: ' + ev.source + '</div>';
+  }
+  html += '</div>';
+  return html;
+}
 
-function divRefreshCalendarStatus() {
-  const statusUrl = window.FB_DB_URL + '/' + 'kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
-  fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
-    .then(async res => {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
-    })
-    .then(status => {
-      if (status && status.status) {
-        console.log('📊 Status kalendarza:', status.status, '- wydarzeń:', status.eventsCount);
-      }
-    })
-    .catch(err => {
-      // Status jest opcjonalny - nie wyświetlamy błędu użytkownikowi
-      console.debug('Brak statusu źródła kalendarza:', err.message);
-    });
-}
-
-function divFilterCalendar(filter) {
-  window.divCalendarFilter = filter;
-  // Aktualizuj wygląd przycisków
-  ['all','gpw','usa','buyable','upcoming'].forEach(f => {
-    const btn = $('divFilter' + f.charAt(0).toUpperCase() + f.slice(1));
-    if (btn) btn.style.background = (f === filter) ? 'var(--blue)' : '';
-    if (btn) btn.style.color = (f === filter) ? '#fff' : '';
-  });
-  divRenderCalendar();
-}
-
-function divParseDatePL(dateStr) {
-  if (!dateStr) return null;
-  const m = dateStr.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
-  if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
-  const m2 = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (m2) return new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
-  return null;
-}
-
-function divDaysRemaining(dateStr) {
-  const d = divParseDatePL(dateStr);
-  if (!d) return null;
-  const today = new Date(); today.setHours(0,0,0,0);
-  d.setHours(0,0,0,0);
-  return Math.round((d - today) / (1000 * 60 * 60 * 24));
-}
-
-function divFormatDatePL(dateStr) {
-  if (!dateStr || dateStr === '-' || dateStr === 'Do ustalenia' || dateStr === 'brak danych') return 'brak danych';
-  const d = divParseDatePL(dateStr);
-  if (!d) return dateStr;
-  return d.toLocaleDateString('pl-PL');
-}
-
-function divStatusBadge(status) {
-  if (!status) return '<span class="badge badge-off">brak danych</span>';
-  const s = String(status).toLowerCase();
-  if (s.includes('zatwierdz') || s.includes('approved')) return '<span class="badge badge-ok">zatwierdzona</span>';
-  if (s.includes('ogłoszon') || s.includes('announced')) return '<span class="badge badge-part">ogłoszona</span>';
-  if (s.includes('propon') || s.includes('proposed')) return '<span class="badge badge-part">proponowana</span>';
-  if (s.includes('do ustalenia') || s.includes('tbd')) return '<span class="badge badge-off">do ustalenia</span>';
-  return '<span class="badge badge-part">' + status + '</span>';
-}
-
-function divInitCalendar() { divRefreshCalendar(); }
-
-function divGetEventStatus(ev) {
-  const lastPurchaseStr = ev.lastPurchaseDate || ev['Ostatni dzień zakupu'] || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
-  const recordDateStr = ev.recordDate || ev['Dzień prawa'] || ev.dzien_prawa || ev['Dzień dywidendy'] || '';
-  const paymentDateStr = ev.paymentDate || ev['Dzień wypłaty'] || ev.dzien_wyplaty || ev['Data wypłaty'] || '';
-  const statusField = (ev.status || ev.Status || '').toLowerCase();
-  const lastPurchase = divParseDatePL(lastPurchaseStr);
-  const recordDate = divParseDatePL(recordDateStr);
-  const paymentDate = divParseDatePL(paymentDateStr);
-  const now = new Date(); now.setHours(0,0,0,0);
-  if (statusField.includes('wypłac') || statusField.includes('paid') || statusField.includes('wypłacone')) return 'WYPŁACONE';
-  if (statusField.includes('plan') || statusField.includes('planowane') || statusField.includes('do ustalenia') || statusField.includes('tbd') || statusField.includes('brak danych')) return 'PLANOWANE';
-  if (statusField.includes('bez prawa') || statusField.includes('ex-dividend') || statusField.includes('ex dividend')) return 'BEZ PRAWA DO DYWIDENDY';
-  if (lastPurchase) {
-    const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
-    if (daysRemaining < 0) {
-      if (recordDate && recordDate >= now) return 'DZIEŃ DYWIDENDY';
-      if (paymentDate && paymentDate >= now) return 'BEZ PRAWA DO DYWIDENDY';
-      return 'BEZ PRAWA DO DYWIDENDY';
-    }
-    if (daysRemaining === 0) return 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY';
-    if (daysRemaining <= 7) return 'NADCHODZĄCE - BLISZKI TERMIN';
-    return 'NADCHODZĄCE';
-  }
-  if (recordDate && recordDate >= now) return 'DZIEŃ DYWIDENDY';
-  if (paymentDate && paymentDate >= now) return 'BEZ PRAWA DO DYWIDENDY';
-  return 'PLANOWANE';
-}
-
-function divIsBuyable(ev) {
-  const status = divGetEventStatus(ev);
-  return status === 'NADCHODZĄCE' || status === 'NADCHODZĄCE - BLISZKI TERMIN' || status === 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY';
-}
-
-function divFilterMatches(ev, filter) {
-  if (filter === 'all') return true;
-  if (filter === 'gpw') return (ev.market || ev.Rynek || 'GPW') === 'GPW';
-  if (filter === 'usa') return (ev.market || ev.Rynek || '') === 'USA';
-  if (filter === 'buyable') return divIsBuyable(ev);
-  if (filter === 'upcoming') {
-    const status = divGetEventStatus(ev);
-    return status.startsWith('NADCHODZĄCE') || status === 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY' || status === 'DZIEŃ DYWIDENDY';
-  }
-  return true;
-}
-
-function divRenderCalendar() {
-  const listEl = $('divCalendarList');
-  if (!listEl) return;
-  const holdingsTickers = new Set((window.dividendHoldings || []).map(h => h.ticker));
-  const now = new Date(); now.setHours(0,0,0,0);
-  const filter = window.divCalendarFilter || 'all';
-  const buyable = [], upcoming = [], today = [], past = [], other = [];
-  window.divCalendarData.forEach(ev => {
-    if (!divFilterMatches(ev, filter)) return;
-    ev.inPortfolio = holdingsTickers.has(ev.ticker || ev.Ticker || '');
-    ev.eventStatus = divGetEventStatus(ev);
-    const lastPurchaseStr = ev.lastPurchaseDate || ev['Ostatni dzień zakupu'] || ev.ostatni_dzien_zakupu || ev['Ostatni dzień'] || '';
-    const lastPurchase = divParseDatePL(lastPurchaseStr);
-    if (lastPurchase) {
-      const daysRemaining = Math.round((lastPurchase - now) / (1000 * 60 * 60 * 24));
-      ev.daysRemaining = daysRemaining;
-      if (daysRemaining <= 0 && daysRemaining >= -3) today.push(ev);
-      else if (daysRemaining > 0 && daysRemaining <= 30) upcoming.push(ev);
-      else if (daysRemaining > 30) other.push(ev);
-      else past.push(ev);
-    } else {
-      other.push(ev);
-    }
-  });
-  buyable.push(...upcoming.filter(ev => divIsBuyable(ev)));
-  buyable.push(...today.filter(ev => divIsBuyable(ev)));
-  buyable.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
-  upcoming.sort((a,b)=>(a.daysRemaining||999)-(b.daysRemaining||999));
-  today.sort((a,b)=>(a.daysRemaining||0)-(b.daysRemaining||0));
-  past.sort((a,b)=>(b.daysRemaining||-999)-(a.daysRemaining||-999));
-  let html = '';
-  const buyableList = buyable.filter(ev => divIsBuyable(ev));
-  if (buyableList.length > 0) {
-    html += '<div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--green);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✅ Można jeszcze kupić z prawem do dywidendy (' + buyableList.length + ')</div>';
-    buyableList.forEach(ev => { html += divCalendarEventHTML(ev); });
-    html += '</div>';
-  }
-  if (upcoming.length > 0) {
-    html += '<div style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">📅 Nadchodzące terminy zakupu (' + upcoming.length + ')</div>';
-    upcoming.forEach(ev => { html += divCalendarEventHTML(ev); });
-    html += '</div>';
-  }
-  if (today.length > 0) {
-    html += '<div style="background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--red);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">🔴 Ostatni dzień zakupu dzisiaj (' + today.length + ')</div>';
-    today.forEach(ev => { html += divCalendarEventHTML(ev); });
-    html += '</div>';
-  }
-  if (past.length > 0) {
-    html += '<div style="color:var(--muted);font-size:.7rem;margin-top:8px;font-style:italic">Zakończone wydarzenia (termin minął): ' + past.length + '</div>';
-  }
-  if (other.length > 0 && filter === 'all') {
-    html += '<div style="color:var(--muted);font-size:.7rem;margin-top:8px;font-style:italic">Pozostałe wydarzenia (brak daty lub Planowane): ' + other.length + '</div>';
-  }
-  if (html === '') {
-    html = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych pasujących do wybranego filtra.</div>';
-  }
-  listEl.innerHTML = html;
-}
-
-function divCalendarEventHTML(ev) {
-  const ticker = ev.ticker || ev.Ticker || '';
-  const name = ev.name || ev.Nazwa || ev.Spółka || 'brak danych';
-  const dividend = ev.dividendAmount || ev.Dywidenda || ev['Dywidenda na akcję'] || 'brak danych';
-  const currency = ev.currency || ev.Waluta || 'PLN';
-  const lastPurchase = ev.lastPurchaseDate || ev['Ostatni dzień zakupu'] || ev.ostatni_dzien_zakupu || 'brak danych';
-  const recordDate = ev.recordDate || ev['Dzień prawa'] || ev.dzien_prawa || 'brak danych';
-  const paymentDate = ev.paymentDate || ev['Dzień wypłaty'] || ev.dzien_wyplaty || 'brak danych';
-  const status = ev.status || ev.Status || 'brak danych';
-  const daysRemaining = ev.daysRemaining != null ? ev.daysRemaining : divDaysRemaining(lastPurchase);
-  const dividendYear = ev['Dywidenda za rok'] || ev.dividendYear || ev.rok || 'brak danych';
-  const decisionDate = ev['Data decyzji'] || ev.decisionDate || 'brak danych';
-  const yieldVal = ev['Stopa dywidendy'] || ev.dividendYield || 'brak danych';
-  const daysStr = daysRemaining != null ? daysRemaining + ' dni' : 'brak danych';
-  const inPortfolio = ev.inPortfolio;
-  const holding = (window.dividendHoldings || []).find(h => h.ticker === ticker);
-  let html = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;';
-  if (daysRemaining != null && daysRemaining <= 7 && daysRemaining >= 0) html += 'border-left:3px solid var(--red);';
-  html += '">';
-  let title = '';
-  if (daysRemaining != null && daysRemaining >= 0 && daysRemaining <= 7) title = '<span style="color:var(--red);font-weight:700">⚠️ ZBLIŻA SIĘ OSTATNI DZIEŃ ZAKUPU</span>';
-  else if (daysRemaining != null && daysRemaining > 7 && daysRemaining <= 30) title = '<span style="color:var(--amber);font-weight:600">📅 Nadchodzący termin zakupu</span>';
-  else title = '<span style="color:var(--muted)">✓ Termin zakupu</span>';
-  if (inPortfolio) title += ' <span style="background:var(--blue);color:#fff;padding:1px 6px;border-radius:4px;font-size:.65rem;margin-left:6px">POSIADASZ W PORTFELU</span>';
-  html += '<div style="font-weight:700;color:var(--text);margin-bottom:4px">' + title + '</div>';
-  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;font-size:.7rem;color:var(--muted);margin-bottom:6px">';
-  html += '<div><strong>Spółka:</strong> <span style="color:var(--text)">' + name + '</span></div>';
-  html += '<div><strong>Ticker:</strong> ' + ticker + '</div>';
-  html += '<div><strong>Dywidenda:</strong> ' + dividend + ' ' + currency + '</div>';
-  html += '<div><strong>Rok dyw.</strong> ' + dividendYear + '</div>';
-  html += '</div>';
-  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;font-size:.7rem;color:var(--muted);margin-bottom:6px">';
-  html += '<div><strong>Ostatni zakup:</strong> <span style="color:var(--text)">' + divFormatDatePL(lastPurchase) + '</span></div>';
-  html += '<div><strong>Dzień prawa:</strong> ' + divFormatDatePL(recordDate) + '</div>';
-  html += '<div><strong>Wypłata:</strong> ' + divFormatDatePL(paymentDate) + '</div>';
-  html += '<div><strong>Decyzja:</strong> ' + divFormatDatePL(decisionDate) + '</div>';
-  html += '</div>';
-  html += '<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px">';
-  html += '<div><strong>Pozostało:</strong> <span style="color:var(--text);font-weight:600">' + daysStr + '</span></div>';
-  let statusColor = '#94a3b8';
-let statusBg = 'rgba(148,163,184,0.15)';
-if (ev.eventStatus === 'NADCHODZĄCE - BLISZKI TERMIN' || ev.eventStatus === 'OSTATNI DZIEŃ Z PRAWEM DO DYWIDENDY') { statusColor = 'var(--red)'; statusBg = 'rgba(239,68,68,0.15)'; }
-else if (ev.eventStatus === 'NADCHODZĄCE') { statusColor = 'var(--amber)'; statusBg = 'rgba(245,158,11,0.15)'; }
-else if (ev.eventStatus === 'WYPŁACONE') { statusColor = 'var(--green)'; statusBg = 'rgba(16,185,129,0.15)'; }
-else if (ev.eventStatus === 'BEZ PRAWA DO DYWIDENDY') { statusColor = '#6b7280'; statusBg = 'rgba(107,114,128,0.15)'; }
-else if (ev.eventStatus === 'DZIEŃ DYWIDENDY') { statusColor = '#8b5cf6'; statusBg = 'rgba(139,92,246,0.15)'; }
-else if (ev.eventStatus === 'PLANOWANE') { statusColor = '#94a3b8'; statusBg = 'rgba(148,163,184,0.15)'; }
-html += '<div style="background:' + statusBg + ';color:' + statusColor + ';font-size:.64rem;font-weight:600;padding:2px 6px;border-radius:4px;text-transform:uppercase">' + (ev.eventStatus || status) + '</div>';
-  html += '<div><strong>Stopa:</strong> ' + (yieldVal === 'brak danych' ? 'brak danych' : yieldVal) + '</div>';
-  html += '</div>';
-  if (inPortfolio && holding) {
-    const shares = holding.shares || 0;
-    const divPerShare = parseFloat(String(dividend).replace(',', '.')) || 0;
-    const estGross = shares * divPerShare;
-    html += '<div style="background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.3);border-radius:6px;padding:6px 8px;margin-top:6px;font-size:.7rem">';
-    html += '<strong>Twoja pozycja:</strong> ' + shares + ' akcji · ';
-    html += 'Szac. dywidenda brutto: <span style="color:var(--blue);font-weight:600">' + estGross.toFixed(2) + ' ' + currency + '</span>';
-    html += '</div>';
-  }
-  html += '</div>';
-  return html;
-}
 
 function divRenderCash(){
   const avail=$('divCashAvailable');
@@ -4491,706 +4323,6 @@ function renderPortfolioCharts(){
   const investedTotal = invested;
   document.getElementById('chartsKpi').innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Wartość portfela: <b>'+portfolioValue.toFixed(2)+' '+portCur+'</b> | Wpłacony kapitał: <b>'+investedTotal.toFixed(2)+' '+portCur+'</b> | Zysk/strata: <b>'+((marketVal-invested)>=0?'+':'')+(marketVal-invested).toFixed(2)+' '+portCur+'</b> | Dyw. brutto: <b>'+divGross.toFixed(2)+'</b> | Dyw. netto: <b>'+divNet.toFixed(2)+'</b> | Stopa dyw. portfela: <b>'+portfolioYield.toFixed(2)+'%</b>';
 }
-/* ================== ANALIZA FUNDAMENTALNA ================== */
-// Konwersja tickera na bezpieczny klucz Firebase (kropki → podkreślniki)
-window.firebaseKey = function(ticker) {
-  return ticker.replace(/\./g, '_');
-};
-
-window.fundData = {};
-window.fundLastUpdated = null;
-window.fundTab = function(tab){
-  ['overview','ranking','valuation','dividends','opportunities','portfolio','reports','diagnostics','history'].forEach(t=>{
-    const el=$('fundContent'+t.charAt(0).toUpperCase()+t.slice(1));
-    const btn=$('fundTab'+t.charAt(0).toUpperCase()+t.slice(1));
-    if(el) el.style.display=(t===tab)?'block':'none';
-    if(btn) btn.style.borderBottom=(t===tab)?'2px solid #3b82f6':'';
-  });
-};
-function fundInit(){ fundRefreshFromFirebase(); }
-
-// Zwraca tablicę nazw działających źródeł dla rekordu analizy fundamentalnej.
-// Obsługuje zarówno nowy format obiektu {yahooFinance, secEdgar, finnhub, fmp}
-// (źródła o wartości "OK"), jak i starszy format tablicy (zwracana bez zmian).
-function fundSourceList(r) {
-  if (!r) return [];
-  const s = r.sources;
-  if (Array.isArray(s)) return s;
-  if (s && typeof s === 'object') {
-    const map = {
-      yahooFinance: 'Yahoo Finance',
-      secEdgar: 'SEC EDGAR',
-      finnhub: 'Finnhub',
-      fmp: 'FMP'
-    };
-    const out = [];
-    for (const [k, v] of Object.entries(s)) {
-      if (v === 'OK') out.push(map[k] || k);
-    }
-    return out;
-  }
-  return [];
-}
-async function fundRefreshFromFirebase(){
-  try{
-    const url = window.FB_DB_URL + '/kalkulator_emerytalny_analiza_fundamentalna.json';
-    const ctrl = new AbortController();
-    const timeout = setTimeout(()=>ctrl.abort(), 10000);
-    const res = await fetch(url, {signal: ctrl.signal, headers:{'Accept':'application/json'}});
-    clearTimeout(timeout);
-    if(res.status === 401){ fundSetStatus('BŁĄD FIREBASE', 'HTTP 401 — brak reguły odczytu dla węzła kalkulator_emerytalny_analiza_fundamentalna w Firebase Console.'); return; }
-    if(!res.ok){ fundSetStatus('BŁĄD FIREBASE', 'HTTP '+res.status); return; }
-    const data = await res.json() || {};
-    window.fundData = data;
-    window.fundLastUpdated = data._lastUpdated || null;
-    fundRenderStatus();
-    fundTab('overview');
-    const recCount = Object.keys(data).filter(k => !k.startsWith('_') && data[k] && data[k].ticker && data[k].status).length;
-    fundSetStatus('OK', recCount + ' rekordów analizy z Firebase');
-  }catch(e){
-    console.warn('Błąd odczytu analizy fundamentalnej:', e.message);
-    fundSetStatus('BŁĄD', e.message);
-  }
-}
-function fundSetStatus(main, detail){
-  const el=$('fundActionMsg');
-  if(el) el.textContent = main + (detail?' — '+detail:'');
-}
-function fundRenderStatus(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const last = data._lastUpdated || null;
-  // Bezpieczne formatowanie daty – eliminuje "Invalid Date"
-  let lastDisplay = '—';
-  if (last) {
-    const d = new Date(last);
-    if (!isNaN(d.getTime())) lastDisplay = d.toLocaleString('pl-PL');
-  }
-  $('fundLastUpdate').textContent = lastDisplay;
-  window.fundLastUpdated = last;
-  let ok=0, part=0, noData=0;
-  let hasYahoo = false, hasSec = false, hasGpwSource = false;
-  keys.forEach(k=>{
-    const r=data[k];
-    if(!r || typeof r!=='object' || !r.ticker || !r.status) return;
-    if(r.status==='ANALIZA UKOŃCZONA') ok++;
-    else if(r.status==='ANALIZA NIEPEŁNA') part++;
-    else if(r.status==='BRAK DANYCH') noData++;
-    if(fundSourceList(r).includes('Yahoo Finance')) hasYahoo = true;
-    if(fundSourceList(r).includes('SEC EDGAR')) hasSec = true;
-    if(r.warning && r.warning.includes('GPW')) hasGpwSource = true;
-  });
-  $('fundCountOk').textContent = ok;
-  $('fundCountPartial').textContent = part;
-  $('fundCountFail').textContent = noData;
-  // Źródła na podstawie rzeczywistych danych, nie statyczne
-  $('fundSrcYahoo').textContent = hasYahoo ? 'AKTYWNE' : 'BRAK DANYCH';
-  $('fundSrcYahoo').style.color = hasYahoo ? '#34d399' : '#f87171';
-  $('fundSrcSec').textContent = hasSec ? 'AKTYWNE (spółki USA)' : 'BRAK DANYCH';
-  $('fundSrcSec').style.color = hasSec ? '#34d399' : '#f87171';
-  // Źródło GPW – zawsze brak automatycznego źródła
-  const elGpw = $('fundSrcGpw');
-  if(elGpw){
-    elGpw.textContent = hasGpwSource ? 'AKTYWNE' : 'BRAK ŹRÓDŁA (ESPI/EBI)';
-    elGpw.style.color = hasGpwSource ? '#34d399' : '#f87171';
-  }
-  if (keys.length > 0) {
-    $('fundSrcFirebase').textContent = 'POŁĄCZONO';
-    $('fundSrcFirebase').style.color = '#34d399';
-  } else {
-    $('fundSrcFirebase').textContent = 'BRAK DANYCH';
-    $('fundSrcFirebase').style.color = '#f87171';
-  }
-  fundRenderOverview();
-}
-async function fundRunAnalysis(scope){
-  const msg=$('fundActionMsg');
-  const ghUrl = 'https://github.com/marcink0408-hue/KALKULATOR-EMERYTALNY/actions/workflows/update-fundamental-analysis.yml';
-  msg.innerHTML = '▶ Uruchom analizę w <a href="'+ghUrl+'" target="_blank" style="color:#3b82f6;text-decoration:underline">GitHub Actions (workflow_dispatch)</a> lub poczekaj na automatyczne uruchomienie (codziennie 6:00 i 18:00 UTC). Następnie kliknij „Odśwież z Firebase”.';
-}
-
-function fundRenderOverview(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentOverview');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Nie wykonano jeszcze analizy fundamentalnej. Uruchom analizę w GitHub Actions (link powyżej przy przycisku „Analizuj wszystkie spółki”), a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-  let html='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px">';
-  keys.forEach(k=>{
-    const r=data[k];
-    const score = r.scores?.total;
-    const hasScore = score != null;
-    const cls = hasScore ? (score>=70?'score-top':(score>=45?'score-neu':'score-bad')) : 'score-bad';
-    const rec = r.recommendation||'—';
-    const recCls = rec==='KUPUJ'?'#34d399':(rec==='OBSERWUJ'?'#fbbf24':(rec==='UNIKAJ'?'#ef4444':(rec==='BRAK DANYCH DO OCENY'?'#9ca3af':'#fbbf24')));
-    const price = r.price!=null?r.price.toFixed(2)+' '+r.currency:'N/D';
-    const dq = r.dividendQuality||{};
-    const dy = dq.dividendYield!=null?(dq.dividendYield*100).toFixed(2)+'%':'N/D';
-    // Kolor statusu
-    let statusColor = '#9ca3af';
-    if(r.status==='ANALIZA UKOŃCZONA') statusColor = '#34d399';
-    else if(r.status==='ANALIZA NIEPEŁNA') statusColor = '#f59e0b';
-    else if(r.status==='BRAK DANYCH') statusColor = '#ef4444';
-    html+=`<div class="rank-card" style="border:1px solid var(--border)">
-      <div class="rank-head"><div class="ticker">${r.ticker}</div><div class="market">${r.market}</div></div>
-      <div class="name">${r.name}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div><b>Cena:</b> <span style="color:var(--text)">${price}</span></div>
-        <div><b>Stopa dyw.:</b> <span style="color:var(--text)">${dy}</span></div>
-        <div><b>Sektor:</b> <span style="color:var(--muted);font-size:.68rem">${r.sector}</span></div>
-      </div>
-      <div class="score-wrap" style="margin-top:6px">
-        <div class="score-big ${cls}">${hasScore?score:'—'}</div>
-        ${hasScore?`<div class="score-bar"><div class="score-fill ${score>=70?'fill-top':(score>=45?'fill-neu':'fill-bad')}" style="width:${score}%"></div></div>`:'<div class="score-bar" style="height:6px;background:var(--border);border-radius:3px"></div>'} 
-        <div style="font-size:.68rem;color:${recCls};font-weight:700">${rec}</div>
-      </div>
-      <div class="rank-data" style="margin-top:4px">
-        <div><b>Jakość:</b> ${r.scores?.businessQuality!=null?r.scores.businessQuality+'/'+r.scores.maxBQ:'N/D'}</div>
-        <div><b>Wycena/wzrost:</b> ${r.scores?.growthValuation!=null?r.scores.growthValuation+'/'+r.scores.maxGV:'N/D'}</div>
-        <div><b>Ryzyko:</b> ${r.scores?.riskAnalysis!=null?r.scores.riskAnalysis+'/'+r.scores.maxRA:'N/D'}</div>
-        <div><b>Timing:</b> ${r.scores?.timingCatalysts!=null?r.scores.timingCatalysts+'/'+r.scores.maxTC:'N/D'}</div>
-      </div>
-      <div style="font-size:.66rem;color:${statusColor};margin-top:4px;font-weight:600">${r.status}</div>
-      ${r.warning?`<div style="font-size:.62rem;color:#f87171;margin-top:2px">⚠ ${r.warning}</div>`:''}
-      ${r.dataCompleteness?`<div style="font-size:.62rem;color:var(--muted);margin-top:2px">Finanse: ${r.dataCompleteness.financials?'TAK':'NIE'} | Wycena: ${r.dataCompleteness.valuation?'TAK':'NIE'} | Dyw.: ${r.dataCompleteness.dividends?'TAK':'NIE'}</div>`:''}
-    </div>`;
-  });
-  html+='</div>';
-  cont.innerHTML=html;
-}
-
-function fundRenderRanking(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentRanking');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych analizy fundamentalnej. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-
-  // Sortuj: najpierw spółki z ukończoną analizą (po malejącej punktacji), potem niepełne, potem brak danych
-  let list = keys.map(k=>data[k]).sort((a,b)=>{
-    const sa = a.scores?.total;
-    const sb = b.scores?.total;
-    const statusOrder = {'ANALIZA UKOŃCZONA':3, 'ANALIZA NIEPEŁNA':2, 'BRAK DANYCH':1};
-    const ao = statusOrder[a.status]||0;
-    const bo = statusOrder[b.status]||0;
-    if(ao!==bo) return bo-ao;
-    if(sa!=null&&sb!=null) return sb-sa;
-    if(sa!=null) return -1;
-    if(sb!=null) return 1;
-    return 0;
-  });
-
-  let html='<div style="margin-top:8px"><b>Ranking fundamentalny — spółki posortowane według statusu i punktacji:</b></div>';
-  html+='<div style="margin-top:6px;font-size:.68rem;color:var(--muted)">Spółki bez wystarczających danych są oznaczone i nie otrzymują fikcyjnej punktacji.</div>';
-  html+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px">';
-  list.forEach((r,i)=>{
-    const s = r.scores?.total;
-    const hasScore = s != null;
-    const cls = hasScore ? (s>=70?'score-top':(s>=45?'score-neu':'score-bad')) : 'score-bad';
-    const rec = r.recommendation||'—';
-    const recCls = rec==='KUPUJ'?'#34d399':(rec==='OBSERWUJ'?'#fbbf24':(rec==='UNIKAJ'?'#ef4444':(rec==='BRAK DANYCH DO OCENY'?'#9ca3af':'#fbbf24')));
-    let statusColor = '#9ca3af';
-    if(r.status==='ANALIZA UKOŃCZONA') statusColor = '#34d399';
-    else if(r.status==='ANALIZA NIEPEŁNA') statusColor = '#f59e0b';
-    else if(r.status==='BRAK DANYCH') statusColor = '#ef4444';
-    html+=`<div class="rank-card" style="border:1px solid var(--border)">
-      <div class="rank-head"><div class="ticker" style="font-size:1.1rem">${i+1}. ${r.ticker}</div><div class="market">${r.market}</div></div>
-      <div class="name">${r.name}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div><b>Cena:</b> <span style="color:var(--text)">${r.price!=null?r.price.toFixed(2)+' '+r.currency:'N/D'}</span></div>
-        <div><b>Sektor:</b> <span style="color:var(--muted);font-size:.68rem">${r.sector}</span></div>
-      </div>
-      <div class="score-wrap" style="margin-top:6px">
-        <div class="score-big ${cls}">${hasScore?s+' / 100':'—'}</div>
-        ${hasScore?`<div class="score-bar"><div class="score-fill ${s>=70?'fill-top':(s>=45?'fill-neu':'fill-bad')}" style="width:${s}%"></div></div>`:'<div class="score-bar" style="height:6px;background:var(--border);border-radius:3px"></div>'} 
-        <div style="font-size:.68rem;color:${recCls};font-weight:700">${rec}</div>
-      </div>
-      <div class="rank-data" style="margin-top:4px">
-        <div><b>Jakość:</b> ${r.scores?.businessQuality!=null?r.scores.businessQuality+'/'+r.scores.maxBQ:'N/D'}</div>
-        <div><b>Wzrost/Wyc.:</b> ${r.scores?.growthValuation!=null?r.scores.growthValuation+'/'+r.scores.maxGV:'N/D'}</div>
-        <div><b>Ryzyko:</b> ${r.scores?.riskAnalysis!=null?r.scores.riskAnalysis+'/'+r.scores.maxRA:'N/D'}</div>
-        <div><b>Timing:</b> ${r.scores?.timingCatalysts!=null?r.scores.timingCatalysts+'/'+r.scores.maxTC:'N/D'}</div>
-      </div>
-      <div style="font-size:.66rem;color:${statusColor};margin-top:4px;font-weight:600">${r.status}</div>
-      ${r.warning?`<div style="font-size:.62rem;color:#f87171;margin-top:2px">⚠ ${r.warning}</div>`:''}
-      <div style="font-size:.62rem;color:var(--muted);margin-top:2px">Finanse: ${r.dataCompleteness?.financials?'TAK':'NIE'} | Wycena: ${r.dataCompleteness?.valuation?'TAK':'NIE'} | Dyw.: ${r.dataCompleteness?.dividends?'TAK':'NIE'}</div>
-      <div style="margin-top:6px"><button class="btn-small" onclick="fundShowReport('${r.ticker}')">Szczegółowy raport</button></div>
-    </div>`;
-  });
-  html+='</div>';
-  cont.innerHTML=html;
-}
-
-function fundSortRanking(by){
-  const data = window.fundData || {};
-  let list = Object.keys(data).filter(k=>!k.startsWith('_')).map(k=>data[k]);
-  const filterEl=$('fundRankFilter');
-  const filter = filterEl ? filterEl.textContent : 'wszystkie';
-  if(filter!=='wszystkie'){
-    list=list.filter(r=>r.market===filter);
-  }
-  if(by==='score'){
-    list.sort((a,b)=>{
-      const sa=a.scores?a.scores.total:null;
-      const sb=b.scores?b.scores.total:null;
-      if(sa!=null&&sb!=null) return sb-sa;
-      if(sa!=null) return -1;
-      if(sb!=null) return 1;
-      return 0;
-    });
-  } else if(by==='name'){
-    list.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
-  } else if(by==='ticker'){
-    list.sort((a,b)=>(a.ticker||'').localeCompare(b.ticker||''));
-  }
-  const container=$('fundRankList');
-  if(container) container.innerHTML=fundRenderRankingCards(list);
-}
-
-function fundFilterRanking(market){
-  const filterEl=$('fundRankFilter');
-  if(filterEl) filterEl.textContent=market==='all'?'wszystkie':market;
-  const data = window.fundData || {};
-  let list = Object.keys(data).filter(k=>!k.startsWith('_')).map(k=>data[k]);
-  if(market!=='all'){
-    list=list.filter(r=>r.market===market);
-  }
-  list.sort((a,b)=>{
-    const sa=a.scores?a.scores.total:null;
-    const sb=b.scores?b.scores.total:null;
-    if(sa!=null&&sb!=null) return sb-sa;
-    if(sa!=null) return -1;
-    if(sb!=null) return 1;
-    return 0;
-  });
-  const container=$('fundRankList');
-  if(container) container.innerHTML=fundRenderRankingCards(list);
-}
-
-function fundRenderRankingCards(list){
-  let html='';
-  list.forEach((r,i)=>{
-    const s = r.scores ? r.scores.total : null;
-    const cls = s != null ? (s >= 70 ? 'score-top' : s >= 45 ? 'score-neu' : 'score-bad') : 'score-bad';
-    const rec = r.recommendation || '—';
-    const recCls = rec==='KUPUJ' ? '#34d399' : (rec==='OBSERWUJ' ? '#fbbf24' : (rec==='UNIKAJ' ? '#ef4444' : '#94a3b8'));
-    const price = r.price!=null ? r.price.toFixed(2)+' '+r.currency : 'N/D';
-    const dq = r.dividendQuality || {};
-    const dy = dq.dividendYield!=null ? (dq.dividendYield*100).toFixed(2)+'%' : 'N/D';
-    const scoreStr = s != null ? s + ' / ' + (r.scores ? r.scores.maxPossible : 100) : '—';
-    const grade = r.scores ? r.scores.grade : '—';
-    const statusCls = r.status==='ANALIZA UKOŃCZONA' ? '#34d399' : (r.status==='ANALIZA NIEPEŁNA' ? '#f59e0b' : '#ef4444');
-    html+=`<div class="rank-card" style="border:1px solid var(--border)">
-      <div class="rank-head"><div class="ticker" style="font-size:1.1rem">${i+1}. ${r.ticker}</div><div class="market">${r.market}</div></div>
-      <div class="name">${r.name}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div><b>Cena:</b> <span style="color:var(--text)">${price}</span></div>
-        <div><b>Stopa dyw.:</b> <span style="color:var(--text)">${dy}</span></div>
-        <div><b>Sektor:</b> <span style="color:var(--muted);font-size:.68rem">${r.sector}</span></div>
-      </div>
-      <div class="score-wrap" style="margin-top:6px">
-        <div class="score-big ${cls}">${s==null?'—':s}</div>
-        <div class="score-bar"><div class="score-fill ${s!=null?(s>=70?'fill-top':s>=45?'fill-neu':'fill-bad'):'fill-bad'}" style="width:${s||0}%"></div></div>
-        <div style="font-size:.68rem;color:${recCls};font-weight:700">${rec}</div>
-      </div>
-      <div class="rank-data" style="margin-top:4px">
-        <div><b>Ocena:</b> ${grade}</div>
-        <div><b>Punkty:</b> ${scoreStr}</div>
-        <div><b>Jakość:</b> ${r.scores && r.scores.businessQuality!=null ? r.scores.businessQuality+'/'+r.scores.maxBQ : 'N/D'}</div>
-        <div><b>Wzrost/Wyc.:</b> ${r.scores && r.scores.growthValuation!=null ? r.scores.growthValuation+'/'+r.scores.maxGV : 'N/D'}</div>
-        <div><b>Ryzyko:</b> ${r.scores && r.scores.riskAnalysis!=null ? r.scores.riskAnalysis+'/'+r.scores.maxRA : 'N/D'}</div>
-        <div><b>Timing:</b> ${r.scores && r.scores.timingCatalysts!=null ? r.scores.timingCatalysts+'/'+r.scores.maxTC : 'N/D'}</div>
-      </div>
-      <div style="font-size:.66rem;color:${statusCls};margin-top:4px">${r.status}</div>
-      <div style="font-size:.66rem;color:var(--muted);margin-top:2px">${r.dataCompleteness ? ('Finanse: '+(r.dataCompleteness.financials?'TAK':'NIE')+' | Wycena: '+(r.dataCompleteness.valuation?'TAK':'NIE')+' | Dyw.: '+(r.dataCompleteness.dividends?'TAK':'NIE')) : '—'}</div>
-      <div style="margin-top:6px"><button class="btn-small" onclick="fundShowReport('${r.ticker}')">Szczegółowy raport</button></div>
-    </div>`;
-  });
-  return html;
-}
-
-function fundRenderDividends(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentDividends');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych analizy fundamentalnej. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-
-  let list = keys.map(k=>data[k]);
-  list.sort((a,b)=>{
-    const da = a.dividendQuality ? (a.dividendQuality.dividendYield || -1) : -1;
-    const db = b.dividendQuality ? (b.dividendQuality.dividendYield || -1) : -1;
-    return db - da;
-  });
-
-  let html='<div style="margin-top:8px"><b>Dane dywidendowe spółek:</b></div>';
-  html+='<div style="margin-top:6px;font-size:.68rem;color:var(--muted)">N/D oznacza brak danych. Wysoka stopa dywidendy nie oznacza automatycznie atrakcyjnej inwestycji.</div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Ticker</th><th>Nazwa</th><th>Rynek</th><th>Stopa dyw.</th><th>Wzrost dyw.</th><th>Lata wypłat</th><th>Payout</th><th>FCF Coverage</th><th>Suma dyw. (rok)</th><th>Ostatnia dyw.</th><th>Status analizy</th></tr></thead><tbody>';
-  list.forEach(r=>{
-    const dq = r.dividendQuality || {};
-    const dy = dq.dividendYield!=null ? (dq.dividendYield*100).toFixed(2)+'%' : 'N/D';
-    const dg = dq.dividendGrowth!=null ? (dq.dividendGrowth*100).toFixed(1)+'%' : 'N/D';
-    const cy = dq.consecutiveYears!=null ? dq.consecutiveYears : 'N/D';
-    const pr = dq.payoutRatio!=null ? (dq.payoutRatio*100).toFixed(0)+'%' : 'N/D';
-    const fc = dq.fcfCoverage!=null ? dq.fcfCoverage.toFixed(2) : 'N/D';
-    const ads = dq.annualDividendSum!=null ? dq.annualDividendSum.toFixed(2) : 'N/D';
-    const ld = dq.lastDividend!=null ? dq.lastDividend.toFixed(2) : 'N/D';
-    let statusColor = '#9ca3af';
-    if(r.status==='ANALIZA UKOŃCZONA') statusColor = '#34d399';
-    else if(r.status==='ANALIZA NIEPEŁNA') statusColor = '#f59e0b';
-    else if(r.status==='BRAK DANYCH') statusColor = '#ef4444';
-    html+=`<tr><td><b>${r.ticker}</b></td><td>${r.name}</td><td>${r.market}</td>
-      <td>${dy}</td><td>${dg}</td><td>${cy}</td><td>${pr}</td><td>${fc}</td><td>${ads}</td><td>${ld}</td>
-      <td style="font-size:.64rem;color:${statusColor}">${r.status}</td></tr>`;
-  });
-  html+='</tbody></table>';
-  
-  // Ranking jakości dywidend
-  const withDiv = list.filter(r=>r.dividendQuality && r.dividendQuality.dividendYield!=null);
-  if(withDiv.length>0){
-    html+='<div style="margin-top:12px"><b>Ranking jakości dywidendy (spółki z danymi dywidendowymi):</b></div>';
-    html+='<div style="margin-top:6px;font-size:.68rem;color:var(--muted)">Ocena uwzględnia stopę, payout, pokrycie FCF i regularność wypłat.</div>';
-    html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Miejsce</th><th>Ticker</th><th>Nazwa</th><th>Stopa dyw.</th><th>Payout</th><th>FCF Coverage</th><th>Ocena jakości</th></tr></thead><tbody>';
-    withDiv.sort((a,b)=>{
-      const da = a.dividendQuality.dividendYield||0;
-      const db = b.dividendQuality.dividendYield||0;
-      return db-da;
-    }).forEach((r,i)=>{
-      const dq = r.dividendQuality;
-      let quality = 'N/D';
-      let qualityColor = '#9ca3af';
-      if(dq.dividendYield!=null && dq.payoutRatio!=null && dq.fcfCoverage!=null){
-        if(dq.dividendYield>0.04 && dq.payoutRatio<0.7 && dq.fcfCoverage>1.5){ quality='WYSOKA'; qualityColor='#34d399'; }
-        else if(dq.dividendYield>0.02 && dq.payoutRatio<0.9 && dq.fcfCoverage>1.0){ quality='ŚREDNIA'; qualityColor='#fbbf24'; }
-        else { quality='NISKA'; qualityColor='#ef4444'; }
-      }
-      html+=`<tr><td>${i+1}</td><td><b>${r.ticker}</b></td><td>${r.name}</td>
-        <td>${(dq.dividendYield*100).toFixed(2)}%</td><td>${(dq.payoutRatio*100).toFixed(0)}%</td><td>${dq.fcfCoverage?dq.fcfCoverage.toFixed(2):'N/D'}</td>
-        <td style="color:${qualityColor};font-weight:600">${quality}</td></tr>`;
-    });
-    html+='</tbody></table>';
-  }
-  cont.innerHTML=html;
-}
-
-function fundRenderOpportunities(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentOpportunities');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych analizy fundamentalnej. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-
-  // Okazje: tylko spółki z ukończoną analizą, dobrą punktacją i dostępną wyceną
-  const opps = keys.map(k=>data[k]).filter(r=>
-    r.status==='ANALIZA UKOŃCZONA' &&
-    r.scores&&r.scores.total!=null && r.scores.total>=55 &&
-    r.dataCompleteness.valuation &&
-    r.dataCompleteness.financials
-  ).sort((a,b)=>(b.scores.total||0)-(a.scores.total||0));
-
-  let html='<div style="margin-top:8px"><b>Okazje inwestycyjne — spółki o atrakcyjnej wycenie i dobrych fundamentach:</b></div>';
-  html+='<div style="margin-top:6px;font-size:.68rem;color:var(--muted)">Kryteria: status ANALIZA UKOŃCZONA, punktacja ≥55/100, dostępne dane wyceny i finansowe. Ocena wyłącznie na podstawie rzeczywistych danych.</div>';
-  if(opps.length===0){
-    html+='<div style="color:#f59e0b;margin-top:10px">Brak spółek spełniających kryteria okazji inwestycyjnej.</div>';
-    html+='<div style="margin-top:6px;font-size:.68rem;color:var(--muted)">Przyczyny mogą to być: brak ukończonej analizy, niska punktacja lub brak danych wyceny.</div>';
-  } else{
-    html+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:8px">';
-    opps.forEach(r=>{
-      const s=r.scores.total;
-      const val = r.valuation||{};
-      const hasDCF = val.ddmEstimate!=null;
-      const pe = val.peEstimate!=null?val.peEstimate.toFixed(1):'N/D';
-      const pb = val.pbEstimate!=null?val.pbEstimate.toFixed(1):'N/D';
-      html+=`<div class="rank-card top">
-        <div class="rank-head"><div class="ticker">${r.ticker}</div><div class="market">${r.market}</div></div>
-        <div class="name">${r.name}</div>
-        <div class="score-wrap"><div class="score-big score-top">${s}</div>
-          <div class="score-bar"><div class="score-fill fill-top" style="width:${s}%"></div></div>
-          <div style="font-size:.68rem;color:var(--muted)">Ocena ${r.scores.grade}</div></div>
-        <div class="rank-data"><div><b>Rekomendacja:</b> <span style="color:#34d399">${r.recommendation}</span></div><div><b>Sektor:</b> ${r.sector}</div></div>
-        <div style="font-size:.66rem;color:var(--muted)">P/E: ${pe} | P/B: ${pb} | DDM: ${hasDCF?'TAK':'NIE'}</div>
-        <div style="font-size:.62rem;color:var(--muted);margin-top:2px">Źródła: ${fundSourceList(r).join(', ')||'—'}</div>
-        <div style="margin-top:6px"><button class="btn-small" onclick="fundShowReport('${r.ticker}')">Szczegółowy raport</button></div>
-      </div>`;
-    });
-    html+='</div>';
-  }
-  cont.innerHTML=html;
-}
-
-function fundRenderPortfolio(){
-  const data = window.fundData || {};
-  const holdings = window.dividendHoldings || [];
-  const cont=$('fundContentPortfolio');
-  if(!cont) return;
-  if(holdings.length===0){
-    cont.innerHTML='<div style="color:var(--muted);margin-top:8px">Portfel dywidendowy jest pusty — brak posiadanych pozycji do monitorowania.</div>';
-    return;
-  }
-  let html='<div style="margin-top:8px"><b>Monitoring posiadanych pozycji (z portfela dywidendowego):</b></div>';
-  html+='<div style="margin-top:6px;font-size:.68rem;color:var(--muted)">Oceny pochodzą z analizy fundamentalnej w Firebase. N/D oznacza brak analizy dla danej spółki.</div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Ticker</th><th>Nazwa</th><th>Akcje</th><th>Średnia cena</th><th>Wartość</th><th>Ocena fund.</th><th>Jakość dyw.</th><th>Rekomendacja</th><th>Status</th></tr></thead><tbody>';
-  holdings.forEach(h=>{
-    const r = data[firebaseKey(h.ticker)];
-    if(!r){ html+=`<tr><td><b>${h.ticker}</b></td><td colspan="8" style="color:var(--muted)">Brak analizy w Firebase</td></tr>`; return; }
-    const s = r.scores?.total;
-    const dq = r.dividendQuality||{};
-    html+=`<tr><td><b>${h.ticker}</b></td><td>${r.name}</td><td>${(h.shares||0).toFixed(4)}</td>
-      <td>${(h.buyPrice||0).toFixed(2)}</td><td>${r.price!=null?((r.price||0)*(h.shares||0)).toFixed(2):'N/D'} ${r.currency||''}</td>
-      <td>${s!=null?s+' ('+r.scores.grade+')':'N/D'}</td>
-      <td>${dq.dividendYield!=null?(dq.dividendYield*100).toFixed(1)+'%':'N/D'}</td>
-      <td style="color:${r.recommendation==='KUPUJ'?'#34d399':(r.recommendation==='UNIKAJ'?'#ef4444':'#fbbf24')}">${r.recommendation||'—'}</td>
-      <td style="font-size:.66rem;color:var(--muted)">Brak historii</td></tr>`;
-  });
-  html+='</tbody></table>';
-  cont.innerHTML=html;
-}
-
-function fundRenderReports(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentReports');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych analizy fundamentalnej. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-  let html='<div style="margin-top:8px"><b>Wybierz spółkę dla szczegółowego raportu:</b></div>';
-  html+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;margin-top:8px">';
-  keys.forEach(k=>{
-    const r=data[k];
-    html+=`<button class="btn-small" onclick="fundShowReport('${r.ticker}')" style="text-align:left">${r.ticker} — ${r.name}</button>`;
-  });
-  html+='</div>';
-  html+='<div id="fundReportDetail" style="margin-top:12px;padding:10px;background:var(--card);border:1px solid var(--border);border-radius:8px"></div>';
-  cont.innerHTML=html;
-}
-
-function fundShowReport(ticker){
-  const data = window.fundData || {};
-  const r = data[firebaseKey(ticker)];
-  if(!r){ alert('Brak danych dla '+ticker); return; }
-  const cont=$('fundReportDetail');
-  const fin = r.fundamentals||{};
-  const dq = r.dividendQuality||{};
-  const val = r.valuation||{};
-  const scen = r.scenarios||{};
-  const scores = r.scores||{};
-  let html='<div class="div-title">Raport: '+r.ticker+' — '+r.name+'</div>';
-  html+=`<div class="div-sub">${r.sector} • ${r.market} • ${r.currency} • Status: ${r.status}</div>`;
-  html+='<div style="margin-top:8px"><b>1. Dane rynkowe:</b></div>';
-  html+=`<div>Cena: ${r.price!=null?r.price.toFixed(2)+' '+r.currency:'N/D'} (${r.priceDate||'brak daty'})</div>`;
-  html+=`<div>Market Cap: ${r.marketCap!=null?r.marketCap.toLocaleString():'N/D'} ${r.currency}</div>`;
-  html+='<div style="margin-top:8px"><b>2. Wskaźniki finansowe:</b></div>';
-  html+=`<div>Marża netto: ${fin.netMargin!=null?(fin.netMargin*100).toFixed(1)+'%':'N/D'}</div>`;
-  html+=`<div>ROE: ${fin.roe!=null?(fin.roe*100).toFixed(1)+'%':'N/D'}</div>`;
-  html+=`<div>ROA: ${fin.roa!=null?(fin.roa*100).toFixed(1)+'%':'N/D'}</div>`;
-  html+=`<div>Debt/Equity: ${fin.debtToEquity!=null?fin.debtToEquity.toFixed(2):'N/D'}</div>`;
-  html+=`<div>FCF Yield: ${fin.fcfYield!=null?(fin.fcfYield*100).toFixed(1)+'%':'N/D'}</div>`;
-  html+=`<div>Revenue CAGR 5y: ${fin.revenueCAGR5!=null?(fin.revenueCAGR5*100).toFixed(1)+'%':'N/D'}</div>`;
-  html+=`<div>EPS CAGR 5y: ${fin.epsCAGR5!=null?(fin.epsCAGR5*100).toFixed(1)+'%':'N/D'}</div>`;
-  html+='<div style="margin-top:8px"><b>3. Wycena:</b></div>';
-  html+=`<div>P/E szac.: ${val.peEstimate!=null?val.peEstimate.toFixed(1):'N/D'}</div>`;
-  html+=`<div>P/B szac.: ${val.pbEstimate!=null?val.pbEstimate.toFixed(1):'N/D'}</div>`;
-  html+=`<div>EV/EBITDA szac.: ${val.evEbitdaEstimate!=null?val.evEbitdaEstimate.toFixed(1):'N/D'}</div>`;
-  html+=`<div>DDM szac.: ${val.ddmEstimate!=null?val.ddmEstimate.toFixed(2):'N/D'}</div>`;
-  html+='<div style="margin-top:8px"><b>4. Jakość dywidendy:</b></div>';
-  html+=`<div>Stopa: ${dq.dividendYield!=null?(dq.dividendYield*100).toFixed(2)+'%':'N/D'}</div>`;
-  html+=`<div>Payout: ${dq.payoutRatio!=null?(dq.payoutRatio*100).toFixed(0)+'%':'N/D'}</div>`;
-  html+=`<div>FCF Coverage: ${dq.fcfCoverage!=null?dq.fcfCoverage.toFixed(2):'N/D'}</div>`;
-  html+='<div style="margin-top:8px"><b>5. Scenariusze 3-letnie:</b></div>';
-  html+=`<div>BEAR: zwrot ${(scen.BEAR?.totalReturn*100||0).toFixed(1)}%</div>`;
-  html+=`<div>BASE: zwrot ${(scen.BASE?.totalReturn*100||0).toFixed(1)}%</div>`;
-  html+=`<div>BULL: zwrot ${(scen.BULL?.totalReturn*100||0).toFixed(1)}%</div>`;
-  html+='<div style="font-size:.68rem;color:var(--muted);margin-top:4px">Scenariusze to szacunki modelu, nie gwarancja.</div>';
-  html+='<div style="margin-top:8px"><b>6. Ocena punktowa:</b></div>';
-  html+=`<div>Łącznie: ${scores.total!=null?scores.total+'/'+scores.maxPossible:'N/D'} — ${scores.grade||'—'}</div>`;
-  html+=`<div>Jakość biznesu: ${scores.businessQuality!=null?scores.businessQuality+'/'+scores.maxBQ:'N/D'}</div>`;
-  html+=`<div>Wzrost/wycena: ${scores.growthValuation!=null?scores.growthValuation+'/'+scores.maxGV:'N/D'}</div>`;
-  html+=`<div>Ryzyko: ${scores.riskAnalysis!=null?scores.riskAnalysis+'/'+scores.maxRA:'N/D'}</div>`;
-  html+=`<div>Timing: ${scores.timingCatalysts!=null?scores.timingCatalysts+'/'+scores.maxTC:'N/D'}</div>`;
-  html+='<div style="margin-top:8px"><b>7. Rekomendacja:</b></div>';
-  html+=`<div style="color:${r.recommendation==='KUPUJ'?'#34d399':(r.recommendation==='UNIKAJ'?'#ef4444':'#fbbf24')}">${r.recommendation||'—'}</div>`;
-  if(r.recommendationReason) html+=`<div style="font-size:.68rem;color:var(--muted)">Uzasadnienie: ${r.recommendationReason}</div>`;
-  html+='<div style="margin-top:8px"><b>8. Źródła i kompletność:</b></div>';
-  html+=`<div>Źródła: ${fundSourceList(r).join(', ')||'—'}</div>`;
-  html+=`<div>Rynek: ${r.dataCompleteness?.market?'TAK':'NIE'} | Finanse: ${r.dataCompleteness?.financials?'TAK':'NIE'} | Wycena: ${r.dataCompleteness?.valuation?'TAK':'NIE'} | Dywidendy: ${r.dataCompleteness?.dividends?'TAK':'NIE'}</div>`;
-  html+='<div style="font-size:.68rem;color:var(--muted);margin-top:6px">Ostatnia analiza: '+(function(){ if(!r.lastAnalyzed) return '—'; const d=new Date(r.lastAnalyzed); return isNaN(d.getTime())?'—':d.toLocaleString('pl-PL'); })()+'</div>';
-  cont.innerHTML=html;
-}
-
-function fundRenderValuation(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentValuation');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych analizy fundamentalnej. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-  let html='<div style="margin-top:8px"><b>Wyceny spółek (na podstawie rzeczywistych danych SEC EDGAR i Yahoo Finance):</b></div>';
-  html+='<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">N/D oznacza brak wystarczających danych do wyceny. Nie traktować jako pewnej ceny akcji.</div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Ticker</th><th>Nazwa</th><th>Rynek</th><th>Cena rynkowa</th><th>P/E szac.</th><th>P/B szac.</th><th>EV/EBITDA szac.</th><th>DDM szac.</th><th>Status</th></tr></thead><tbody>';
-  keys.forEach(k=>{
-    const r=data[k];
-    const v=r.valuation||{};
-    let statusColor = '#9ca3af';
-    if(r.status==='ANALIZA UKOŃCZONA') statusColor = '#34d399';
-    else if(r.status==='ANALIZA NIEPEŁNA') statusColor = '#f59e0b';
-    else if(r.status==='BRAK DANYCH') statusColor = '#ef4444';
-    html+=`<tr><td><b>${r.ticker}</b></td><td>${r.name}</td><td>${r.market}</td><td>${r.price!=null?r.price.toFixed(2)+' '+r.currency:'N/D'}</td>
-      <td>${v.peEstimate!=null?v.peEstimate.toFixed(1):'N/D'}</td>
-      <td>${v.pbEstimate!=null?v.pbEstimate.toFixed(1):'N/D'}</td>
-      <td>${v.evEbitdaEstimate!=null?v.evEbitdaEstimate.toFixed(1):'N/D'}</td>
-      <td>${v.ddmEstimate!=null?v.ddmEstimate.toFixed(2):'N/D'}</td>
-      <td style="font-size:.64rem;color:${statusColor}">${r.status}</td></tr>`;
-  });
-  html+='</tbody></table>';
-  html+='<div style="margin-top:10px;font-size:.68rem;color:var(--muted)"><b>Wyjaśnienie wskaźników:</b> P/E — cena do zysku; P/B — cena do wartości księgowej; EV/EBITDA — wartość przedsiębiorstwa do zysku przed odsetkami, podatkami, amortyzacją; DDM — model dyskontowanych dywidend. Wskaźnik dostępny tylko jeśli są dane finansowe pozwalające na jego obliczenie.</div>';
-  cont.innerHTML=html;
-}
-
-function fundRenderDiagnostics(){
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  const cont=$('fundContentDiagnostics');
-  if(!cont) return;
-  if(keys.length===0){ cont.innerHTML='<div style="color:var(--muted);font-style:italic;margin-top:8px">Brak danych diagnostycznych. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>'; return; }
-
-  // Podsumowanie źródeł
-  let hasYahoo=false, hasSec=false, hasFinnhub=false, hasTwelve=false, hasFmp=false, hasAlpha=false;
-  keys.forEach(k=>{
-    const r=data[k];
-    if(fundSourceList(r).includes('Yahoo Finance')) hasYahoo=true;
-    if(fundSourceList(r).includes('SEC EDGAR')) hasSec=true;
-    if(fundSourceList(r).includes('Finnhub')) hasFinnhub=true;
-    if(fundSourceList(r).includes('Twelve Data')) hasTwelve=true;
-    if(fundSourceList(r).includes('FMP')) hasFmp=true;
-    if(fundSourceList(r).includes('Alpha Vantage')) hasAlpha=true;
-  });
-
-  let html='<div style="margin-top:8px"><b>Status źródeł danych (analiza fundamentalna):</b></div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Źródło</th><th>Zakres</th><th>Status</th><th>Uwagi</th></tr></thead><tbody>';
-  html+=`<tr><td><b>Yahoo Finance</b></td><td>Ceny, dywidendy, kapitalizacja (GPW+USA)</td><td style="color:${hasYahoo?'#34d399':'#f87171'};font-weight:600">${hasYahoo?'AKTYWNE':'BRAK DANYCH'}</td><td>Historia cen, wypłaty dywidend, stopy dywidendy</td></tr>`;
-  html+=`<tr><td><b>SEC EDGAR</b></td><td>Sprawozdania finansowe (tylko USA)</td><td style="color:${hasSec?'#34d399':'#f87171'};font-weight:600">${hasSec?'AKTYWNE':'BRAK DANYCH'}</td><td>Company Facts, 10-K, 10-Q</td></tr>`;
-  html+=`<tr><td><b>Finnhub</b></td><td>Profil, wskaźniki, sprawozdania, rekomendacje (GPW+USA)</td><td style="color:${hasFinnhub?'#34d399':'#f87171'};font-weight:600">${hasFinnhub?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Quote, Profile, Metrics, Financials, Recommendations</td></tr>`;
-  html+=`<tr><td><b>Twelve Data</b></td><td>Cena, RSI(14), EMA(200) (GPW+USA)</td><td style="color:${hasTwelve?'#34d399':'#f87171'};font-weight:600">${hasTwelve?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Wskaźniki techniczne</td></tr>`;
-  html+=`<tr><td><b>FMP</b></td><td>Profil, metryki TTM, DCF (GPW+USA)</td><td style="color:${hasFmp?'#34d399':'#f87171'};font-weight:600">${hasFmp?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Key metrics, DCF, profile</td></tr>`;
-  html+=`<tr><td><b>Alpha Vantage</b></td><td>OVERVIEW, DIVIDENDS (GPW+USA, rotacja)</td><td style="color:${hasAlpha?'#34d399':'#f87171'};font-weight:600">${hasAlpha?'AKTYWNE':'BRAK KLUCZA API / BRAK DANYCH'}</td><td>Dane fundamentalne, historia dywidend</td></tr>`;
-  html+=`<tr><td><b>Źródło GPW</b></td><td>Dane finansowe spółek GPW</td><td style="color:${(hasFinnhub||hasTwelve||hasFmp||hasAlpha||hasYahoo)?'#34d399':'#f87171'};font-weight:600">${(hasFinnhub||hasTwelve||hasFmp||hasAlpha||hasYahoo)?'AKTYWNE (przez zagraniczne API)':'BRAK AUTOMATYCZNEGO ŹRÓDŁA'}</td><td>Finnhub, Twelve Data, FMP, Alpha Vantage, Yahoo Finance dla symboli .WA</td></tr>`;
-  html+=`<tr><td><b>Firebase</b></td><td>Zapis analiz fundamentalnych</td><td style="color:#34d399;font-weight:600">Połączono</td><td>Węzeł kalkulator_emerytalny_analiza_fundamentalna</td></tr>`;
-  html+='</tbody></table>';
-
-  // Statystyki
-  let ok=0, part=0, noData=0;
-  keys.forEach(k=>{
-    const r=data[k];
-    if(!r || typeof r!=='object' || !r.ticker || !r.status) return;
-    if(r.status==='ANALIZA UKOŃCZONA') ok++;
-    else if(r.status==='ANALIZA NIEPEŁNA') part++;
-    else if(r.status==='BRAK DANYCH') noData++;
-  });
-  html+='<div style="margin-top:12px"><b>Statystyki analiz:</b></div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Status</th><th>Liczba spółek</th><th>Opis</th></tr></thead><tbody>';
-  html+=`<tr><td style="color:#34d399"><b>ANALIZA UKOŃCZONA</b></td><td>${ok}</td><td>Pełne dane finansowe i wycena — wynik wiarygodny</td></tr>`;
-  html+=`<tr><td style="color:#f59e0b"><b>ANALIZA NIEPEŁNA</b></td><td>${part}</td><td>Częściowe dane — wynik może być niepełny</td></tr>`;
-  html+=`<tr><td style="color:#ef4444"><b>BRAK DANYCH</b></td><td>${noData}</td><td>Brak wystarczających danych do analizy</td></tr>`;
-  html+='</tbody></table>';
-
-  // Tabela per spółka
-  html+='<div style="margin-top:16px"><b>Szczegóły per spółka:</b></div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Ticker</th><th>Rynek</th><th>Cena</th><th>Finanse</th><th>Wycena</th><th>Dywidendy</th><th>Status</th><th>Błędy / ostrzeżenia</th></tr></thead><tbody>';
-  keys.forEach(k=>{
-    const r=data[k];
-    const errs = r.errors?.length? r.errors.join('; '):'—';
-    const warn = r.warning?' ⚠ '+r.warning:'';
-    let statusColor = '#9ca3af';
-    if(r.status==='ANALIZA UKOŃCZONA') statusColor = '#34d399';
-    else if(r.status==='ANALIZA NIEPEŁNA') statusColor = '#f59e0b';
-    else if(r.status==='BRAK DANYCH') statusColor = '#ef4444';
-    html+=`<tr><td><b>${r.ticker}</b></td><td>${r.market}</td>
-      <td>${r.price!=null?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness?.financials?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness?.valuation?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness?.dividends?'TAK':'NIE'}</td>
-      <td style="font-size:.64rem;color:${statusColor};font-weight:600">${r.status}</td>
-      <td style="font-size:.62rem;color:var(--muted)">${errs}${warn}</td></tr>`;
-  });
-  html+='</tbody></table>';
-
-  // Status kalendarza dywidendowego
-  html+='<div style="margin-top:16px"><b>Status kalendarza dywidendowego (z Firebase):</b></div>';
-  html+='<div id="divCalendarDiagnostics" style="margin-top:8px;font-size:.68rem;color:var(--muted)">Ładowanie statusu kalendarza…</div>';
-
-  cont.innerHTML=html;
-
-  // Ładuj status kalendarza z Firebase
-  loadCalendarDiagnostics();
-}
-
-async function loadCalendarDiagnostics(){
-  const cont=$('divCalendarDiagnostics');
-  if(!cont) return;
-  try{
-    const url = window.FB_DB_URL + '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
-    const res = await fetch(url, {headers:{'Accept':'application/json'}});
-    if(res.status===401){ cont.innerHTML='<span style="color:var(--red)">❌ Brak dostępu do statusu kalendarza (401). Opublikuj reguły Firebase z węzłem kalkulator_emerytalny_kalendarz_dywidendowy_status.</span>'; return; }
-    if(!res.ok){ cont.innerHTML='<span style="color:var(--red)">❌ Błąd HTTP '+res.status+' przy pobieraniu statusu kalendarza.</span>'; return; }
-    const st = await res.json() || {};
-    let chtml='<table class="div-table" style="margin-top:8px"><thead><tr><th>Źródło</th><th>Liczba wydarzeń</th><th>Status</th><th>Ostatnia aktualizacja</th><th>Błędy</th></tr></thead><tbody>';
-    const sources = st.sources || {};
-    Object.keys(sources).forEach(src=>{
-      const s = sources[src];
-      chtml+=`<tr><td><b>${src}</b></td><td>${s.count||0}</td><td style="color:${s.status==='OK'?'#34d399':(s.status==='BRAK_KLUCZA_API'?'#fbbf24':'#f87171')}">${s.status||'—'}</td><td>${s.lastRun?new Date(s.lastRun).toLocaleString('pl-PL'):'—'}</td><td style="font-size:.64rem;color:var(--muted)">${s.error||'—'}</td></tr>`;
-    });
-    chtml+='</tbody></table>';
-    chtml+='<div style="margin-top:6px"><b>Łącznie wydarzeń:</b> '+st.totalEvents+' | <b>Status ogólny:</b> '+st.status+' | <b>Ostatnia aktualizacja:</b> '+(st._lastUpdated?new Date(st._lastUpdated).toLocaleString('pl-PL'):'—')+'</div>';
-    cont.innerHTML=chtml;
-  }catch(e){
-    cont.innerHTML='<span style="color:var(--red)">❌ Błąd ładowania statusu kalendarza: '+e.message+'</span>';
-  }
-}
-
-function fundRenderHistory(){
-  const cont=$('fundContentHistory');
-  if(!cont) return;
-  const data = window.fundData || {};
-  const keys = Object.keys(data).filter(k=>!k.startsWith('_'));
-  // Bezpieczne formatowanie daty
-  let lastDisplay = 'brak danych';
-  if (window.fundLastUpdated) {
-    const d = new Date(window.fundLastUpdated);
-    if (!isNaN(d.getTime())) lastDisplay = d.toLocaleString('pl-PL');
-  }
-  if(keys.length===0){
-    cont.innerHTML='<div style="margin-top:8px"><b>Historia analiz i zmian ocen:</b></div>'+
-      '<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">Nie wykonano jeszcze analizy fundamentalnej. Uruchom analizę w GitHub Actions, a następnie kliknij „Odśwież z Firebase”.</div>';
-    return;
-  }
-  let html='<div style="margin-top:8px"><b>Historia analiz i zmian ocen:</b></div>';
-  html+='<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">Ostatnia aktualizacja analiz: '+ lastDisplay +'. Tabela poniżej pokazuje najnowsze wyniki dla każdej spółki z Firebase.</div>';
-  html+='<table class="div-table" style="margin-top:8px"><thead><tr><th>Ticker</th><th>Nazwa</th><th>Rynek</th><th>Sektor</th><th>Ocena całkowita</th><th>Ocena</th><th>Status</th><th>Data analizy</th><th>Finanse</th><th>Wycena</th><th>Dywidendy</th></tr></thead><tbody>';
-  keys.forEach(k=>{
-    const r=data[k];
-    const s = r.scores ? r.scores.total : null;
-    const grade = r.scores ? r.scores.grade : '—';
-    const statusCls = r.status==='ANALIZA UKOŃCZONA' ? '#34d399' : (r.status==='ANALIZA NIEPEŁNA' ? '#f59e0b' : '#ef4444');
-    // Bezpieczna data
-    let analyzedDate = '—';
-    if(r.lastAnalyzed){
-      const d = new Date(r.lastAnalyzed);
-      if(!isNaN(d.getTime())) analyzedDate = d.toLocaleString('pl-PL');
-    }
-    html+=`<tr><td><b>${r.ticker}</b></td><td>${r.name}</td><td>${r.market}</td><td>${r.sector}</td>
-      <td>${s!=null?s+'/'+r.scores.maxPossible:'N/D'}</td>
-      <td>${grade}</td>
-      <td style="color:${statusCls}">${r.status}</td>
-      <td>${analyzedDate}</td>
-      <td>${r.dataCompleteness&&r.dataCompleteness.financials?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness&&r.dataCompleteness.valuation?'TAK':'NIE'}</td>
-      <td>${r.dataCompleteness&&r.dataCompleteness.dividends?'TAK':'NIE'}</td></tr>`;
-  });
-  html+='</tbody></table>';
-  html+='<div style="margin-top:8px"><b>Uwaga:</b> Historia jest zapisywana w osobnym węźle Firebase (kalkulator_emerytalny_analiza_historia) przy każdym uruchomieniu GitHub Actions. Poprzednie analizy nie są nadpisywane.</div>';
-  cont.innerHTML=html;
-}
-
-/* ================== DIVIDEND HUB: ładowanie z Firebase ================== */
-window.dividendHub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null };
 async function dividendHubLoadFromFirebase(){
   const url = window.FB_DB_URL + '/kalkulator_emerytalny_dane_rynkowe/dividend_hub.json';
   try{
@@ -5240,12 +4372,6 @@ function dividendHubRenderDiagnostics(){
   html+='<div style="margin-top:8px;font-size:.66rem;color:var(--muted)">Uwaga: dane z cache oznaczają brak świeżego pobrania w tym cyklu. Brak klucza API = źródło niedostępne, nie sfałszowane dane.</div>';
   cont.innerHTML+=html;
 }
-/* Hook: ładuj Dividend Hub razem z analizą fundamentalną */
-const _fundInitOrig = window.fundInit;
-window.fundInit = async function(){
-  if(typeof _fundInitOrig==='function') _fundInitOrig();
-  await dividendHubLoadFromFirebase();
-};
 </script>
 <style>
 /* ===== NOWE SEKCJE: PORTFEL DYWIDENDOWY (rozszerzenie) ===== */
