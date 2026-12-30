@@ -8,7 +8,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
-<script type="module">
+<script>
 /* ===== LOKALNE WARIANTY (localStorage, bez Firebase) ===== */
 window.variants = [];
 window.dataLoaded = true;
@@ -154,6 +154,7 @@ function findMarketDataByTicker(data, ticker) {
 
 function applyMarketDataToCatalog() {
   if (!window.marketData || Object.keys(window.marketData).length === 0) return;
+  if (!window.dividendCatalog || !Array.isArray(window.dividendCatalog)) return;
   let updated = 0;
   window.dividendCatalog.forEach(c => {
     const md = findMarketDataByTicker(window.marketData, c.ticker);
@@ -252,7 +253,8 @@ async function divSyncMarketData() {
     let errorCount = 0;
     let lastUpdate = '';
     let source = '';
-    window.dividendCatalog.forEach(c => {
+    if (window.dividendCatalog && Array.isArray(window.dividendCatalog)) {
+      window.dividendCatalog.forEach(c => {
       const md = findMarketDataByTicker(data, c.ticker);
       if (md) {
         if (md.price != null) priceCount++;
@@ -263,6 +265,7 @@ async function divSyncMarketData() {
         errorCount++;
       }
     });
+    }
 
     const elCount = document.getElementById('divRealInstrumentCount');
     const elErrors = document.getElementById('divRealErrorCount');
@@ -3480,7 +3483,7 @@ function divRenderDiagnostics(status) {
     html += '<td>' + (s.market || 'GPW+USA') + '</td>';
     html += '<td>' + divSourceStatusLabel(s.status || 'BRAK DANYCH') + '</td>';
     html += '<td>' + lastRun + '</td>';
-    <td>' + (s.count != null ? s.count : 0) + '</td>';
+    html += '<td>' + (s.count != null ? s.count : 0) + '</td>';
     html += '<td>' + errors + '</td>';
     html += '<td style="font-size:.62rem;color:var(--muted);text-align:left">' + errMsg + '</td>';
     html += '</tr>';
@@ -3492,7 +3495,7 @@ function divRenderDiagnostics(status) {
   return html;
 }
 
-function divRenderCash()function divRenderCash(){
+function divRenderCash(){
   const avail=$('divCashAvailable');
   const used=$('divCashUsed');
   const total=$('divCashTotal');
