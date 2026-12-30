@@ -1599,11 +1599,26 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
             <button class="btn-small" onclick="divRefreshCalendar()">Odśwież</button>
             <span id="divCalendarSourceBadge" style="font-size:.65rem;color:var(--muted);background:var(--card);padding:2px 6px;border-radius:4px;border:1px solid var(--border)">Źródło: —</span>
           </div>
+        <!-- DIAGNOSTYKA ŹRÓDEŁ -->
+        <div id="divSecDiagnostics" class="div-box" style="margin:8px 0">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+            <div class="div-title">🔧 Diagnostyka źródeł danych dywidendowych</div>
+            <button class="btn-small" onclick="divRefreshDiagnostics()">Odśwież</button>
+          </div>
+          <div id="divDiagnosticsStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie diagnostyki…</div>
+          <div id="divDiagnosticsList" style="font-size:.72rem"></div>
+        </div>
+
           <!-- Filtry kalendarza -->
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
             <input type="text" id="divCalendarSearch" placeholder="Szukaj spółki / tickera…" style="padding:4px 8px;font-size:.72rem;width:220px;border:1px solid var(--border);border-radius:4px;background:var(--card)" oninput="divRenderCalendar()">
             <button class="btn-small" onclick="divFilterCalendar('all')" id="divFilterAll">Wszystkie</button>
             <button class="btn-small" onclick="divFilterCalendar('gpw')" id="divFilterGpw">GPW</button>
+            <button class="btn-small" onclick="divFilterCalendar('usa')" id="divFilterUsa">USA</button>
+            <button class="btn-small" onclick="divFilterCalendar('confirmed')" id="divFilterConfirmed">Potwierdzone</button>
+            <button class="btn-small" onclick="divFilterCalendar('announced')" id="divFilterAnnounced">Ogłoszone</button>
+            <button class="btn-small" onclick="divFilterCalendar('indicative')" id="divFilterIndicative">Orientacyjne</button>
+            <button class="btn-small" onclick="divFilterCalendar('history')" id="divFilterHistory">Historia</button>
           </div>
           <div id="divCalendarSource" style="font-size:.68rem;color:var(--muted);margin:0 0 4px 0">Źródło: — | aktualizacja: —</div>
           <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z Firebase…</div>
@@ -1880,7 +1895,7 @@ function switchTab(tab, btn){
   btn.classList.add('active');
   if(tab==='compare'){ refreshCompareList(); }
   if(tab==='profiles'){ refreshSavedList(); }
-  if(tab==='dividends'){ divInitCalendar(); }
+  if(tab==='dividends'){ divInitCalendar(); divRefreshDiagnostics(); }
 }
 
 function toggleCard(id){
@@ -3189,191 +3204,295 @@ const FB_CALENDAR_PATH = 'kalkulator_emerytalny_kalendarz_dywidendowy';
 window.divCalendarData = [];
 window.divCalendarLastUpdate = null;
 window.divCalendarStatus = 'BRAK DANYCH';
-
 window.divCalendarFilter = 'all';
 
-function divRefreshCalendar() {
-  const statusEl = $('divCalendarStatus');
-  const listEl = $('divCalendarList');
-  const sourceBadge = $('divCalendarSourceBadge');
-  const sourceLine = $('divCalendarSource');
-  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
-  if (listEl) listEl.innerHTML = '';
-  if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
-  if (sourceLine) sourceLine.textContent = 'Źródło: — | aktualizacja: —';
-  const url = window.FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
-  fetch(url, { headers: { 'Accept': 'application/json' } })
-    .then(async res => {
-      if (res.status === 401) throw new Error('401_UNAUTHORIZED');
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
-    })
-    .then(data => {
-      if (!data || Object.keys(data).length === 0) {
-        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
-        if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych.</div>';
-        return;
-      }
-      const events = Object.keys(data)
-        .filter(key => !key.startsWith('_'))
-        .map(key => ({ id: key, ...data[key] }));
-      window.divCalendarData = events;
-      window.divCalendarLastUpdate = data._lastUpdated || null;
-      window.divCalendarStatus = 'AKTUALNE';
-      const source = data._source || 'nieznane';
-      const sourceUrl = data._sourceUrl || '';
-      const updated = window.divCalendarLastUpdate ? new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') : '—';
-      if (statusEl) {
-        statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
-        statusEl.style.color = 'var(--green)';
-      }
-      if (sourceBadge) {
-        const host = sourceUrl ? sourceUrl.replace('https://','').replace('http://','').split('/')[0] : '';
-        sourceBadge.textContent = 'Źródło: ' + source + (host ? ' (' + host + ')' : '');
-        sourceBadge.style.color = 'var(--green)';
-      }
-      if (sourceLine) {
-        sourceLine.textContent = 'Źródło: ' + source + ' | aktualizacja: ' + updated;
-      }
-      divRenderCalendar();
-    })
-    .catch(err => {
-      console.warn('Błąd kalendarza:', err.message);
-      if (err.message === '401_UNAUTHORIZED') {
-        if (statusEl) { statusEl.textContent = '❌ Brak dostępu do kalendarza (401).'; statusEl.style.color = 'var(--red)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd 401'; sourceBadge.style.color = 'var(--red)'; }
-      } else {
-        if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
-      }
-      if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
-    });
-}
+function divRefreshCalendar() {
+  const statusEl = $('divCalendarStatus');
+  const listEl = $('divCalendarList');
+  const sourceBadge = $('divCalendarSourceBadge');
+  const sourceLine = $('divCalendarSource');
+  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
+  if (listEl) listEl.innerHTML = '';
+  if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
+  if (sourceLine) sourceLine.textContent = 'Źródło: — | aktualizacja: —';
+  const url = window.FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
+  fetch(url, { headers: { 'Accept': 'application/json' } })
+    .then(async res => {
+      if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    })
+    .then(data => {
+      if (!data || Object.keys(data).length === 0) {
+        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
+        if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych.</div>';
+        return;
+      }
+      const events = Object.keys(data)
+        .filter(key => !key.startsWith('_'))
+        .map(key => ({ id: key, ...data[key] }));
+      window.divCalendarData = events;
+      window.divCalendarLastUpdate = data._lastUpdated || null;
+      window.divCalendarStatus = 'AKTUALNE';
+      const source = data._source || 'nieznane';
+      const sourceUrl = data._sourceUrl || '';
+      const updated = window.divCalendarLastUpdate ? new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') : '—';
+      if (statusEl) {
+        statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
+        statusEl.style.color = 'var(--green)';
+      }
+      if (sourceBadge) {
+        const host = sourceUrl ? sourceUrl.replace('https://','').replace('http://','').split('/')[0] : '';
+        sourceBadge.textContent = 'Źródło: ' + source + (host ? ' (' + host + ')' : '');
+        sourceBadge.style.color = 'var(--green)';
+      }
+      if (sourceLine) {
+        sourceLine.textContent = 'Źródło: ' + source + ' | aktualizacja: ' + updated;
+      }
+      divRenderCalendar();
+    })
+    .catch(err => {
+      console.warn('Błąd kalendarza:', err.message);
+      if (err.message === '401_UNAUTHORIZED') {
+        if (statusEl) { statusEl.textContent = '❌ Brak dostępu do kalendarza (401).'; statusEl.style.color = 'var(--red)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd 401'; sourceBadge.style.color = 'var(--red)'; }
+      } else {
+        if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
+      }
+      if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
+    });
+}
 function divInitCalendar() { divRefreshCalendar(); }
-
-function divCalendarToday() {
-  const d = new Date(); d.setHours(0, 0, 0, 0);
-  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
-  return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
-}
-
-function divDaysBetween(a, b) {
-  const da = new Date(a + 'T00:00:00Z');
-  const db = new Date(b + 'T00:00:00Z');
-  return Math.round((db - da) / (1000 * 60 * 60 * 24));
-}
-
-function divFormatDateYMD(dateStr) {
-  if (!dateStr || dateStr === '—') return '—';
-  const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m) return dateStr;
-  return m[3] + '.' + m[2] + '.' + m[1];
-}
-
-function divFilterCalendar(filter) {
-  window.divCalendarFilter = filter;
-  ['all', 'gpw'].forEach(f => {
-    const btn = $('divFilter' + f.charAt(0).toUpperCase() + f.slice(1));
-    if (btn) { btn.style.background = (f === filter) ? 'var(--blue)' : ''; btn.style.color = (f === filter) ? '#fff' : ''; }
-  });
-  divRenderCalendar();
-}
-
-function divRenderCalendar() {
-  const listEl = $('divCalendarList');
-  if (!listEl) return;
-  const now = divCalendarToday();
-  const input = $('divCalendarSearch');
-  const qs = (input ? input.value : '').toLowerCase().trim();
-  const filter = window.divCalendarFilter || 'all';
-  const confirmed = [];
-  const indicative = [];
-  (window.divCalendarData || []).forEach(ev => {
-    const haystack = ((ev.name || '') + ' ' + (ev.ticker || '')).toLowerCase();
-    if (qs && !haystack.includes(qs)) return;
-    if (filter === 'gpw' && String(ev.market || 'GPW') !== 'GPW') return;
-    if (ev.type === 'POTWIERDZONE') {
-      const d = ev.lastPurchaseDate_parsed || null;
-      if (!d || d < now) return;
-      confirmed.push(ev);
-    } else if (ev.type === 'ORIENTACYJNE') {
-      const d = ev.estimatedPurchaseDate || null;
-      if (!d || d < now) return;
-      indicative.push(ev);
-    }
-  });
-  confirmed.sort((a, b) => String(a.lastPurchaseDate_parsed || '').localeCompare(String(b.lastPurchaseDate_parsed || '')));
-  indicative.sort((a, b) => String(a.estimatedPurchaseDate || '').localeCompare(String(b.estimatedPurchaseDate || '')));
-
-  let html = '';
-  if (confirmed.length > 0) {
-    html += '<div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.4);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--green);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✅ Potwierdzone – kup do dnia (' + confirmed.length + ')</div>';
-    confirmed.forEach(ev => { html += divCalendarEventHTML(ev, 'confirmed', now); });
-    html += '</div>';
-  }
-  if (indicative.length > 0) {
-    html += '<div style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:10px;margin-bottom:10px">';
-    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">⚠️ Orientacyjne – na podstawie ubiegłego roku, spółka może nie wypłacić (' + indicative.length + ')</div>';
-    const groups = {};
-    indicative.forEach(ev => {
-      const mk = (ev.estimatedPurchaseDate || '').slice(0, 7);
-      if (!groups[mk]) groups[mk] = [];
-      groups[mk].push(ev);
-    });
-    Object.keys(groups).sort().forEach(mk => {
-      const arr = groups[mk];
-      const label = divMonthLabel(arr[0].estimatedPurchaseDate);
-      html += '<div style="font-weight:700;color:var(--text);margin:8px 0 4px 0;padding:2px 6px;background:var(--card);border-radius:4px;display:inline-block">' + label + '</div>';
-      arr.forEach(ev => { html += divCalendarEventHTML(ev, 'indicative', now); });
-    });
-    html += '</div>';
-  }
-  if (html === '') {
-    html = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych pasujących do wyszukiwarki/filtru.</div>';
-  }
-  listEl.innerHTML = html;
-}
-
-function divMonthLabel(dateStr) {
-  if (!dateStr) return '—';
-  const m = Number(dateStr.slice(5, 7));
-  const y = dateStr.slice(0, 4);
-  const pl = ['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
-  return (pl[m - 1] || '?') + ' ' + y;
-}
-
-function divCalendarEventHTML(ev, kind, now) {
-  const ticker = ev.ticker || '—';
-  const name = ev.name || '—';
-  const dateStr = kind === 'confirmed' ? (ev.lastPurchaseDate_parsed || null) : (ev.estimatedPurchaseDate || null);
-  const paymentStr = ev.paymentDate_parsed || '—';
-  const amount = ev.amount != null ? String(ev.amount) + ' ' + (ev.currency || 'PLN') : '—';
-  const yieldVal = ev.dividendYield != null ? String(ev.dividendYield) + '%' : '—';
-  const days = dateStr ? divDaysBetween(now, dateStr) : null;
-  const dateLabel = kind === 'confirmed' ? 'Data zakupu' : 'Szacowana data zakupu';
-  const dateTxt = dateStr ? divFormatDateYMD(dateStr) + (days != null ? ' (' + days + ' dni do terminu)' : '') : '—';
-  let rowStyle = '';
-  if (days != null && days <= 7 && days >= 0) rowStyle = 'border-left:3px solid var(--red);';
-  let html = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;' + rowStyle + '">';
-  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;font-size:.72rem;color:var(--muted);margin-bottom:4px">';
-  html += '<div><strong>Spółka:</strong> <span style="color:var(--text)">' + name + '</span></div>';
-  html += '<div><strong>Ticker:</strong> ' + ticker + '</div>';
-  html += '<div><strong>' + dateLabel + ':</strong> <span style="color:var(--text);font-weight:600">' + dateTxt + '</span></div>';
-  html += '<div><strong>Dzień wypłaty:</strong> ' + paymentStr + '</div>';
-  html += '<div><strong>Kwota:</strong> ' + amount + '</div>';
-  html += '<div><strong>Stopa:</strong> ' + yieldVal + '</div>';
-  html += '</div>';
-  if (ev.source) {
-    html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Źródło: ' + ev.source + '</div>';
-  }
-  html += '</div>';
-  return html;
-}
+function divCalendarToday() {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+  return String(y).padStart(4, '0') + '-' + String(m).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+function divDaysBetween(a, b) {
+  const da = new Date(a + 'T00:00:00Z');
+  const db = new Date(b + 'T00:00:00Z');
+  return Math.round((db - da) / (1000 * 60 * 60 * 24));
+}
+function divFormatDateYMD(dateStr) {
+  if (!dateStr || dateStr === '—') return '—';
+  const m = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return dateStr;
+  return m[3] + '.' + m[2] + '.' + m[1];
+}
+function divMonthLabel(dateStr) {
+  if (!dateStr) return '—';
+  const m = Number(dateStr.slice(5, 7));
+  const y = dateStr.slice(0, 4);
+  const pl = ['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
+  return (pl[m - 1] || '?') + ' ' + y;
+}
+function divFilterCalendar(filter) {
+  window.divCalendarFilter = filter;
+  ['all','gpw','usa','confirmed','announced','indicative','history'].forEach(f => {
+    const btn = $('divFilter' + f.charAt(0).toUpperCase() + f.slice(1));
+    if (btn) { btn.style.background = (f === filter) ? 'var(--blue)' : ''; btn.style.color = (f === filter) ? '#fff' : ''; }
+  });
+  divRenderCalendar();
+}
+function divRenderCalendar() {
+  const listEl = $('divCalendarList');
+  if (!listEl) return;
+  const now = divCalendarToday();
+  const input = $('divCalendarSearch');
+  const qs = (input ? input.value : '').toLowerCase().trim();
+  const filter = window.divCalendarFilter || 'all';
+  const confirmed = [];
+  const announced = [];
+  const indicative = [];
+  const history = [];
+  (window.divCalendarData || []).forEach(ev => {
+    const haystack = ((ev.name || '') + ' ' + (ev.ticker || '')).toLowerCase();
+    if (qs && !haystack.includes(qs)) return;
+    if (filter === 'gpw' && String(ev.market || 'GPW') !== 'GPW') return;
+    if (filter === 'usa' && String(ev.market || 'GPW') !== 'USA') return;
+    const type = ev.type || 'ORIENTACYJNE';
+    const isFuture = (ev.lastPurchaseDate_parsed || ev.estimatedPurchaseDate || ev.recordDate_parsed || '') >= now;
+    if (filter === 'confirmed' && type !== 'POTWIERDZONE') return;
+    if (filter === 'announced' && type !== 'OGŁOSZONA') return;
+    if (filter === 'indicative' && type !== 'ORIENTACYJNE') return;
+    if (filter === 'history' && isFuture) return;
+    if (type === 'POTWIERDZONE') confirmed.push(ev);
+    else if (type === 'OGŁOSZONA') announced.push(ev);
+    else if (type === 'ORIENTACYJNE') indicative.push(ev);
+    else history.push(ev);
+  });
+  confirmed.sort((a,b)=>String(a.lastPurchaseDate_parsed||'').localeCompare(String(b.lastPurchaseDate_parsed||'')));
+  announced.sort((a,b)=>String(a.recordDate_parsed||'').localeCompare(String(b.recordDate_parsed||'')));
+  indicative.sort((a,b)=>String(a.estimatedPurchaseDate||'').localeCompare(String(b.estimatedPurchaseDate||'')));
+  history.sort((a,b)=>String(b.lastPurchaseDate_parsed||b.recordDate_parsed||'').localeCompare(String(a.lastPurchaseDate_parsed||a.recordDate_parsed||'')));
+  let html = '';
+  if (confirmed.length > 0) {
+    html += '<div style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--green);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">✅ Potwierdzone – kup do dnia (' + confirmed.length + ')</div>';
+    confirmed.forEach(ev => { html += divCalendarEventHTML(ev, 'confirmed', now); });
+    html += '</div>';
+  }
+  if (announced.length > 0) {
+    html += '<div style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--blue);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">📢 Ogłoszone – nie wszystkie terminy ustalone (' + announced.length + ')</div>';
+    announced.forEach(ev => { html += divCalendarEventHTML(ev, 'announced', now); });
+    html += '</div>';
+  }
+  if (indicative.length > 0) {
+    html += '<div style="background:rgba(245,158,11,0.15);border:1px solid rgba(245,158,11,0.3);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--amber);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">⚠️ Orientacyjne – na podstawie ubiegłego roku, spółka może nie wypłacić (' + indicative.length + ')</div>';
+    const groups = {};
+    indicative.forEach(ev => {
+      const mk = (ev.estimatedPurchaseDate || '').slice(0, 7);
+      if (!groups[mk]) groups[mk] = [];
+      groups[mk].push(ev);
+    });
+    Object.keys(groups).sort().forEach(mk => {
+      const arr = groups[mk];
+      const label = divMonthLabel(arr[0].estimatedPurchaseDate);
+      html += '<div style="font-weight:700;color:var(--text);margin:8px 0 4px 0;padding:2px 6px;background:var(--card);border-radius:4px;display:inline-block">' + label + '</div>';
+      arr.forEach(ev => { html += divCalendarEventHTML(ev, 'indicative', now); });
+    });
+    html += '</div>';
+  }
+  if (history.length > 0) {
+    html += '<div style="background:rgba(148,163,184,0.12);border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:10px;margin-bottom:10px">';
+    html += '<div style="color:var(--muted);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">📜 Historia – zakończone wydarzenia (' + history.length + ')</div>';
+    history.forEach(ev => { html += divCalendarEventHTML(ev, 'history', now); });
+    html += '</div>';
+  }
+  if (html === '') {
+    html = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych pasujących do wyszukiwarki/filtru.</div>';
+  }
+  listEl.innerHTML = html;
+}
+function divCalendarEventHTML(ev, kind, now) {
+  const ticker = ev.ticker || '—';
+  const name = ev.name || '—';
+  const market = ev.market || 'GPW';
+  const type = ev.type || 'ORIENTACYJNE';
+  const isHistorical = ev.historicalRecord === true || type === 'HISTORYCZNA';
+  let purchaseDate = null;
+  let purchaseLabel = 'Ostatni dzień zakupu';
+  let purchaseTxt = 'Termin nieustalony';
+  let days = null;
+  if (kind === 'confirmed' && ev.lastPurchaseDate_parsed) {
+    purchaseDate = ev.lastPurchaseDate_parsed;
+    purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
+  } else if (kind === 'indicative' && ev.estimatedPurchaseDate) {
+    purchaseDate = ev.estimatedPurchaseDate;
+    purchaseLabel = 'Szacowana data zakupu';
+    purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
+  } else if (kind === 'announced' && ev.lastPurchaseDate_parsed) {
+    purchaseDate = ev.lastPurchaseDate_parsed;
+    purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
+  } else if (ev.recordDate_parsed) {
+    purchaseDate = ev.recordDate_parsed;
+    purchaseTxt = divFormatDateYMD(purchaseDate) + ' (dzień dywidendy, zakup do ustalenia)';
+  }
+  if (purchaseDate) days = divDaysBetween(now, purchaseDate);
+  let paymentStr = '—';
+  if (ev.paymentDate_parsed) paymentStr = divFormatDateYMD(ev.paymentDate_parsed);
+  else if (ev.estimatedPaymentDate) paymentStr = divFormatDateYMD(ev.estimatedPaymentDate) + ' (szacowana)';
+  let amountTxt = '—';
+  if (ev.amount != null) amountTxt = String(ev.amount) + ' ' + (ev.currency || 'PLN');
+  if (isHistorical) amountTxt += ' (historyczna)';
+  const yieldVal = ev.dividendYield != null ? String(ev.dividendYield) + '%' : '—';
+  const sourceTxt = ev.source ? ev.source : '—';
+  const statusBadge = '<span class="badge ' + (type === 'POTWIERDZONE' ? 'badge-ok' : type === 'OGŁOSZONA' ? 'badge-part' : type === 'ORIENTACYJNE' ? 'badge-old' : 'badge-no') + '">' + type + '</span>';
+  let rowStyle = '';
+  if (days != null && days <= 7 && days >= 0) rowStyle = 'border-left:3px solid var(--red);';
+  let html = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:6px;' + rowStyle + '">';
+  html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;font-size:.72rem;color:var(--muted);margin-bottom:4px">';
+  html += '<div><strong>Spółka:</strong> <span style="color:var(--text)">' + name + '</span></div>';
+  html += '<div><strong>Ticker:</strong> ' + ticker + '</div>';
+  html += '<div><strong>Rynek:</strong> ' + market + '</div>';
+  html += '<div><strong>Status:</strong> ' + statusBadge + '</div>';
+  html += '<div><strong>' + purchaseLabel + ':</strong> <span style="color:var(--text);font-weight:600">' + purchaseTxt + '</span></div>';
+  html += '<div><strong>Dzień wypłaty:</strong> ' + paymentStr + '</div>';
+  html += '<div><strong>Kwota:</strong> ' + amountTxt + '</div>';
+  html += '<div><strong>Stopa:</strong> ' + yieldVal + '</div>';
+  html += '</div>';
+  if (ev.recordDate_parsed) {
+    html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Dzień dywidendy: ' + divFormatDateYMD(ev.recordDate_parsed) + ' | Źródło: ' + sourceTxt + '</div>';
+  } else {
+    html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Źródło: ' + sourceTxt + '</div>';
+  }
+  html += '</div>';
+  return html;
+}
 
 
-function divRenderCash(){
+function divRefreshDiagnostics() {
+  const statusEl = $('divDiagnosticsStatus');
+  const listEl = $('divDiagnosticsList');
+  if (statusEl) statusEl.textContent = 'Ładowanie diagnostyki źródeł…';
+  const fbStatusPath = '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
+  const url = window.FB_DB_URL + fbStatusPath;
+  fetch(url, { headers: { 'Accept': 'application/json' } })
+    .then(async res => {
+      if (res.status === 401) throw new Error('401_UNAUTHORIZED');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    })
+    .then(data => {
+      if (statusEl) statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (data && data._lastUpdated ? new Date(data._lastUpdated).toLocaleString('pl-PL') : '—');
+      if (listEl) listEl.innerHTML = divRenderDiagnostics(data || {});
+    })
+    .catch(err => {
+      console.warn('Błąd diagnostyki:', err.message);
+      if (statusEl) statusEl.textContent = '❌ Błąd diagnostyki: ' + err.message;
+      if (listEl) listEl.innerHTML = '<div style="color:var(--red)">Brak dostępu do diagnostyki z Firebase.</div>';
+    });
+}
+
+function divSourceStatusLabel(status) {
+  const map = {
+    'DZIAŁA': 'badge-ok',
+    'BRAK KLUCZA API': 'badge-part',
+    'BRAK DANYCH': 'badge-part',
+    'LIMIT ZAPYTAŃ': 'badge-part',
+    'BŁĄD POBIERANIA': 'badge-no',
+    'BŁĄD ZAPISU FIREBASE': 'badge-no',
+    'OK': 'badge-ok',
+    'ROZPOCZETO': 'badge-part',
+    'BRAK_DANYCH': 'badge-part'
+  };
+  return '<span class="badge ' + (map[status] || 'badge-no') + '">' + status + '</span>';
+}
+
+function divRenderDiagnostics(status) {
+  const sources = status.sources || {};
+  const keys = Object.keys(sources);
+  if (keys.length === 0) {
+    return '<div style="color:var(--muted);font-style:italic">Brak danych diagnostycznych źródeł.</div>';
+  }
+  let html = '<table class="div-table"><thead><tr><th>Źródło</th><th>Rynek</th><th>Status</th><th>Ostatnia aktualizacja</th><th>Wydarzenia</th><th>Błędy</th><th>Uwagi</th></tr></thead><tbody>';
+  keys.forEach(src => {
+    const s = sources[src] || {};
+    const lastRun = s.lastRun ? new Date(s.lastRun).toLocaleString('pl-PL') : '—';
+    const errors = Array.isArray(s.errors) ? s.errors.length : 0;
+    const errMsg = (Array.isArray(s.errors) && s.errors.length > 0) ? s.errors.join('; ') : (s.error || '—');
+    html += '<tr>';
+    html += '<td style="text-align:left"><strong>' + src + '</strong></td>';
+    html += '<td>' + (s.market || 'GPW+USA') + '</td>';
+    html += '<td>' + divSourceStatusLabel(s.status || 'BRAK DANYCH') + '</td>';
+    html += '<td>' + lastRun + '</td>';
+    <td>' + (s.count != null ? s.count : 0) + '</td>';
+    html += '<td>' + errors + '</td>';
+    html += '<td style="font-size:.62rem;color:var(--muted);text-align:left">' + errMsg + '</td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  if (status.status) {
+    html += '<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">Ogólny status: <strong>' + status.status + '</strong> | łącznie wydarzeń: ' + (status.totalEvents || 0) + '</div>';
+  }
+  return html;
+}
+
+function divRenderCash()function divRenderCash(){
   const avail=$('divCashAvailable');
   const used=$('divCashUsed');
   const total=$('divCashTotal');

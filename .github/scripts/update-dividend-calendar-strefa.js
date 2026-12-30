@@ -414,13 +414,15 @@ async function main() {
       lastPurchaseDate_parsed: null,
       estimatedPurchaseDate: estimated,
       recordDate_parsed: rd,
-      paymentDate_parsed: ev.paymentDate_parsed || null,
+      paymentDate_parsed: null,
+      estimatedPaymentDate: ev.paymentDate_parsed ? addOneYear(ev.paymentDate_parsed) : null,
       amount: ev.amount != null ? ev.amount : null,
       currency: ev.currency || 'PLN',
       dividendYield: ev.dividendYield != null ? ev.dividendYield : null,
-      source: ev.source,
+      source: ev.source + ' (historia)',
       sourceUrl: ev.sourceUrl,
-      retrievedAt: ev.retrievedAt
+      retrievedAt: ev.retrievedAt,
+      historicalRecord: true
     };
     indicative.push(record);
   }
