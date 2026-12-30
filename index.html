@@ -3250,6 +3250,7 @@ function divRefreshCalendar() {
       if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
     });
 }
+function divInitCalendar() { divRefreshCalendar(); }
 
 function divCalendarToday() {
   const d = new Date(); d.setHours(0, 0, 0, 0);
