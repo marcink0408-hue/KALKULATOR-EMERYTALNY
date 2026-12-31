@@ -3340,8 +3340,13 @@ function divRefreshCalendar() {
       window.divCalendarData = cleanedEvents;
       window.divCalendarLastUpdate = data._lastUpdated || null;
       window.divCalendarStatus = 'AKTUALNE';
-      const source = data._source || 'nieznane';
+      // Źródło: najpierw z metadanych Firebase, potem z pierwszego wydarzenia
+      let source = data._source || '';
       const sourceUrl = data._sourceUrl || '';
+      if (!source && cleanedEvents.length > 0) {
+        source = cleanedEvents[0].source || '';
+      }
+      if (!source) source = 'nieznane';
       const updated = window.divCalendarLastUpdate ? new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') : '—';
       if (statusEl) {
         statusEl.textContent = '✅ Kalendarz: ' + cleanedEvents.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
@@ -3599,31 +3604,45 @@ function divRefreshDiagnostics() {
   const listEl = $('divDiagnosticsList');
   if (statusEl) statusEl.textContent = 'Ładowanie diagnostyki źródeł…';
   const paths = [
-    '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json',
-    '/kalkulator_emerytalny_kalendarz_dywidendowy_status_usa.json'
+    { path: '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json', label: 'Strefa Inwestorów' },
+    { path: '/kalkulator_emerytalny_kalendarz_dywidendowy_status_usa.json', label: 'Yahoo Finance (USA)' }
   ];
 
   Promise.all(paths.map(p =>
-    fetch(window.FB_DB_URL + p, { headers: { 'Accept': 'application/json' } })
+    fetch(window.FB_DB_URL + p.path, { headers: { 'Accept': 'application/json' } })
       .then(async res => {
-        if (res.status === 401) return { _error: 401, path: p };
-        if (!res.ok) return { _error: res.status, path: p };
+        if (res.status === 401) return { _error: 401, path: p.path, label: p.label };
+        if (!res.ok) return { _error: res.status, path: p.path, label: p.label };
         return await res.json();
       })
-      .catch(e => ({ _error: 'network', _message: e.message, path: p }))
+      .catch(e => ({ _error: 'network', _message: e.message, path: p.path, label: p.label }))
   ))
     .then(results => {
       const merged = { _lastUpdated: null, sources: {}, confirmedCount: 0, indicativeCount: 0, historicalCount: 0, status: 'BRAK DANYCH' };
       let anyOk = false;
       let anyError = false;
+      let anyData = false;
 
       results.forEach(r => {
         if (r._error) {
           anyError = true;
-          console.warn('Diagnostyka błąd ścieżki ' + r.path + ': ' + (r._message || r._error));
+          console.warn('Diagnostyka błąd ścieżki ' + r.path + ' (' + (r.label || '') + '): ' + (r._message || r._error));
+          // Dodaj źródło z błędem do sources, aby diagnostyka pokazywała które źródło nie działa
+          if (!merged.sources[r.label || r.path]) {
+            merged.sources[r.label || r.path] = {
+              status: r._error === 401 ? 'BŁĄD DOSTĘPU' : (r._error === 'network' ? 'BŁĄD SIECI' : 'BŁĄD HTTP ' + r._error),
+              count: 0,
+              validCount: 0,
+              rejectedCount: 0,
+              duplicateCount: 0,
+              error: r._message || r._error,
+              lastRun: null
+            };
+          }
           return;
         }
         if (!r || typeof r !== 'object') return;
+        anyData = true;
         if (r._lastUpdated && (!merged._lastUpdated || r._lastUpdated > merged._lastUpdated)) {
           merged._lastUpdated = r._lastUpdated;
         }
@@ -3638,9 +3657,15 @@ function divRefreshDiagnostics() {
         if (r.status === 'OK') anyOk = true;
       });
 
-      merged.status = anyOk ? 'OK' : (anyError ? 'BŁĄD' : 'BRAK DANYCH');
+      // Ogólny status: OK jeśli któreś źródło działa poprawnie
+      if (anyOk) merged.status = 'OK';
+      else if (anyError && !anyData) merged.status = 'BŁĄD';
+      else if (anyError && anyData) merged.status = 'CZĘŚCIOWE DANE';
+      else merged.status = 'BRAK DANYCH';
 
-      if (statusEl) statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (merged._lastUpdated ? new Date(merged._lastUpdated).toLocaleString('pl-PL') : '—');
+      if (statusEl) {
+        statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (merged._lastUpdated ? new Date(merged._lastUpdated).toLocaleString('pl-PL') : '—') + ' | Status: ' + merged.status;
+      }
       if (listEl) listEl.innerHTML = divRenderDiagnostics(merged);
     })
     .catch(err => {

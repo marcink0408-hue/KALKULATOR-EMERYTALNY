@@ -29,6 +29,10 @@
     "kalkulator_emerytalny_kalendarz_dywidendowy_status": {
       ".read": true,
       ".write": true
+    },
+    "kalkulator_emerytalny_kalendarz_dywidendowy_status_usa": {
+      ".read": true,
+      ".write": true
     }
   }
 }
