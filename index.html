@@ -83,6 +83,20 @@ window.cloudLoadVariant = function(id) {
 window.marketData = {};
 window.marketSyncStatus = 'BRAK DANYCH';
 window.firebaseReady = false;
+window.online = navigator.onLine || false;
+
+function updateOnlineStatus() {
+  window.online = navigator.onLine;
+  const el = document.getElementById('cloudStatus');
+  if (el) {
+    el.innerHTML = window.online
+      ? '💾 <span style="color:#34d399">Online · warianty w localStorage + Firebase</span>'
+      : '💾 <span style="color:#f87171">Offline · tylko localStorage</span>';
+  }
+}
+
+window.addEventListener('online', updateOnlineStatus);
+window.addEventListener('offline', updateOnlineStatus);
 
 const FB_DB_URL = 'https://monopoly-go-c374f-default-rtdb.europe-west1.firebasedatabase.app';
 const FB_PATH = 'kalkulator_emerytalny_dane_rynkowe';
@@ -503,15 +517,31 @@ window.divModalSelectNone = divModalSelectNone;
 window.divSetModalSort = divSetModalSort;
 window.divRenderModalCatalog = divRenderModalCatalog;
 
-/* Uruchom inicjalizację aplikacji dopiero po załadowaniu tego modułu Firebase.
-   Skrypt klasyczny (z funkcjami aplikacji) ładuje się przed tym modułem,
-   więc wszystkie funkcje (recalc, divRenderCatalog, init itp.) są już dostępne. */
-if (typeof init === 'function') {
-  init();
+/* ================== INICJALIZACJA APLIKACJI ================== */
+let _appInitialized = false;
+
+function init() {
+  if (_appInitialized) return;
+  _appInitialized = true;
+
+  // 1. Inicjalizacja Firebase (nie blokuje jeśli SDK niedostępne)
+  try { initFirebase(); } catch (e) { console.warn('initFirebase błąd:', e.message); }
+
+  // 2. Synchronizacja danych rynkowych (nie blokuje innych modułów przy błędzie)
+  try { divSyncMarketData(); } catch (e) { console.warn('divSyncMarketData błąd:', e.message); }
+
+  // 3. Inicjalizacja DividendHub
+  try {
+    if (typeof window.DividendHub === 'object' && typeof window.DividendHub.init === 'function') {
+      window.DividendHub.init();
+    }
+  } catch (e) { console.warn('DividendHub.init błąd:', e.message); }
 }
-window.divSyncMarketData = divSyncMarketData;
-// Automatyczne załadowanie danych rynkowych z Firebase i uzupełnienie katalogu spółek
-divSyncMarketData();
+
+/* Uruchom inicjalizację aplikacji po zdefiniowaniu wszystkich funkcji.
+   Skrypt klasyczny ładuje się przed tym blokiem, więc wszystkie funkcje
+   (recalc, divRenderCatalog, init itp.) są już dostępne. */
+init();
 /* ================== WINDOW.DIVIDENDHUB ================== */
 window.DividendHub = (function() {
   const hub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null, initialized: false, listeners: [] };
@@ -3800,7 +3830,7 @@ async function saveVariant(){
   const user = val('userName').trim();
   const name = val('variantName').trim();
   if(!user || !name){ alert('Podaj nazwę użytkownika i nazwę wariantu.'); return; }
-  if(!window.online){ alert('Brak połączenia z chmurą — spróbuj za chwilę.'); return; }
+  if(!window.online){ alert('Brak połączenia z chmurą — wariant zostanie zapisany tylko lokalnie. Synchronizacja nastąpi po przywróceniu połączenia.'); }
   const state = collectState();
   const result = recalc();
   const entry = {
@@ -3819,6 +3849,7 @@ async function saveVariant(){
   };
   const ok = await window.cloudSaveVariant(entry);
   if(ok) alert('Zapisano wariant "'+name+'" dla użytkownika "'+user+'".');
+  else alert('Błąd zapisu wariantu.');
 }
 
 function refreshSavedList(){
@@ -4242,7 +4273,7 @@ function scheduleCompute(){
     let gross=shares*div;
     let taxRate=taxType==='standard'?0.19:(taxType==='wht'?0.15:0);
     let net=gross*(1-taxRate);
-    let profit=net-used;
+    let profit=net; // zysk z dywidendy netto (bez odejmowania kosztu kapitału 'used')
     if(skip!==''){shares=0;used=0;gross=0;net=0;profit=0;}
     else{played++;totalNet+=profit;}
     timeline.push({ticker:it.ticker,name:it.name,market:it.market||(cat?cat.market:'?'),price,div,yield:yld,buyDate,exDate:it.exDate,sellDate,shares,used,gross,net,profit,skip,capital:it.capital});
@@ -4262,7 +4293,7 @@ function scheduleCompute(){
   });
   body.innerHTML=rows||'<tr><td colspan="15">Brak pozycji w harmonogramie.</td></tr>';
   const roi = totalNet/(maxCapital||1)*100;
-  kpi.innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Przewidywany zysk netto: <b>'+totalNet.toFixed(2)+' zł</b> | Rozegranych: <b>'+played+'</b> | Max kapitał: <b>'+maxCapital.toFixed(2)+' zł</b> | Max równoległych: <b>'+maxConcurrent+'</b> | ROI: <b>'+roi.toFixed(2)+'%</b> | Średni zysk/trans.: <b>'+(played? (totalNet/played).toFixed(2):0)+' zł</b>';
+  kpi.innerHTML='<div style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Przewidywana dywidenda netto: <b>'+totalNet.toFixed(2)+' zł</b> | Spółek: <b>'+played+'</b> | Max kapitał: <b>'+maxCapital.toFixed(2)+' zł</b> | Max równoległych: <b>'+maxConcurrent+'</b> | Stopa zwrotu na kapitał: <b>'+roi.toFixed(2)+'%</b> | Średnia dywidenda/spółkę: <b>'+(played? (totalNet/played).toFixed(2):0)+' zł</b>';
   note.textContent='';
 }
 
@@ -4290,15 +4321,23 @@ function astCompute(){
   const rsi=parseFloat(document.getElementById('astRsi').value)||50;
   const account=document.getElementById('astAccount').value;
   const today=new Date();
-  const ex=new Date(exDate+'T12:00:00');
-  let daysToBuy=Math.ceil((ex-today)/86400000)-1;
-  if(daysToBuy<0) daysToBuy=0;
+  today.setHours(0,0,0,0);
+  let daysToBuy=null;
+  let exParsed=null;
+  if(exDate){
+    exParsed=new Date(exDate+'T12:00:00');
+    if(!isNaN(exParsed.getTime())){
+      exParsed.setHours(0,0,0,0);
+      daysToBuy=Math.ceil((exParsed.getTime()-today.getTime())/86400000);
+    }
+  }
   const yieldPct = price>0?(div/price*100):0;
   const gross=capital/price*div;
   const taxRate = account==='ike'?0:0.19;
   const net=gross*(1-taxRate);
   let status='',trend='',rsiRisk='';
-  if(daysToBuy<=0){status='po terminie';}
+  if(daysToBuy===null){status='brak daty ex-dividend';}
+  else if(daysToBuy<=0){status='po terminie (dziś lub wcześniej)';}
   else if(daysToBuy<=5){status='okno zakupowe';}
   else if(daysToBuy<=15){status='ostrożnie';}
   else {status='za wcześnie';}
@@ -4311,7 +4350,7 @@ function astCompute(){
   result.innerHTML=`
     <div class="ast-box">
       <div><b>Ticker:</b> ${ticker} | <b>Kapitał:</b> ${capital.toFixed(2)} zł</div>
-      <div><b>Dni do ostatniego dnia zakupu:</b> <span style="font-weight:700">${daysToBuy}</span></div>
+      <div><b>Dni do ostatniego dnia zakupu:</b> <span style="font-weight:700">${daysToBuy===null?'-':daysToBuy}</span></div>
       <div><b>Stopa dywidendy:</b> ${yieldPct.toFixed(2)}%</div>
       <div><b>Dywidenda brutto:</b> ${gross.toFixed(2)} zł</div>
       <div><b>Dywidenda netto (${account==='ike'?'IKE/IKZE':'19% podatek'}):</b> ${net.toFixed(2)} zł</div>

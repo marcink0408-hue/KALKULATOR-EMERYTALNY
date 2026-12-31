@@ -285,7 +285,7 @@ async function saveToFirebase(events, status) {
   firebaseData._eventCount = events.length;
 
   const putRes = await fetch(FIREBASE_DB_URL + FIREBASE_CALENDAR_PATH, {
-    method: 'PUT',
+    method: 'PATCH',
     headers: { 'Content-Type': 'application/json', 'User-Agent': HEADERS['User-Agent'] },
     body: JSON.stringify(sanitizeForFirebase(firebaseData))
   });
@@ -293,7 +293,7 @@ async function saveToFirebase(events, status) {
     const errText = await putRes.text();
     throw new Error('Błąd zapisu Firebase: ' + putRes.status + ' ' + errText);
   }
-  console.log('✅ Kalendarz dywidend zapisany w Firebase (węzeł kalkulator_emerytalny_kalendarz_dywidendowy).');
+  console.log('✅ Kalendarz dywidend (Strefa) zapisany w Firebase PATCH (węzeł kalkulator_emerytalny_kalendarz_dywidendowy).');
   console.log('🔢 Liczba wydarzeń: ' + events.length);
 
   const statusRes = await fetch(FIREBASE_DB_URL + FIREBASE_STATUS_PATH, {
