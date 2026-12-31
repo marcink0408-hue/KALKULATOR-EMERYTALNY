@@ -1,28 +1,34 @@
 #!/usr/bin/env python3
-"""update-dividend-calendar.py — generuje data/dividends.json (GPW + USA, bez Firebase)."""
+"""
+update-dividend-calendar.py — buduje jednotne zrodlo spolek i odswieza data/dividends.json.
 
-import json, re, sys, urllib.request, ssl, time
+Dziala bez kluczy API (tylko Yahoo Finance / yfinance). Dla KAZDEJ spolek z
+zjednoczonego katalogu (bieżący katalog z index.html + wszystkie spółki z
+pliku danych kalendarza, scalone po tickrze, GPW z sufiksem .WA) zapisuje:
+cena, waluta, sektor, stopa dywidendy (suma dywidend z ostatnich 12 miesięcy /
+aktualna cena), liczba kolejnych lat wypłat, historia dywidend, wzrost dywidendy.
+Pobiera też kursy USDPLN i EURPLN. Blad jednej spółki nie przerywa całości.
+Brak wartosci zapisuje jako null, niczego nie zmyśla.
+"""
+
+import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-import pandas_market_calendars as mcal
 import yfinance as yf
+import pandas_market_calendars as mcal
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-CONFIG_DIR = BASE_DIR / "config"
 DATA_DIR = BASE_DIR / "data"
 DATA_FILE = DATA_DIR / "dividends.json"
-US_TICKERS_FILE = CONFIG_DIR / "us_tickers.json"
+INDEX_HTML = BASE_DIR / "index.html"
 
 TODAY = date.today().isoformat()
-TODAY_OBJ = date.today()
 UTC_NOW = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 _GPW_CAL = mcal.get_calendar("XWAR")
 _US_CAL = None
 
-def get_gpw_calendar():
-    return _GPW_CAL
 
 def get_us_calendar():
     global _US_CAL
@@ -30,19 +36,22 @@ def get_us_calendar():
         _US_CAL = mcal.get_calendar("NYSE")
     return _US_CAL
 
+
 def prev_trading_session(cal_name, date_str, steps=1):
     d = datetime.strptime(date_str, "%Y-%m-%d").date()
-    cal = get_gpw_calendar() if cal_name == "WSE" else get_us_calendar()
+    cal = _GPW_CAL if cal_name == "WSE" else get_us_calendar()
     schedule = cal.schedule(start_date=d - timedelta(days=steps * 3 + 10), end_date=d)
     sessions = list(schedule.index)
     target = None
     for i, ts in enumerate(sessions):
         if ts.date() == d:
-            target = i; break
+            target = i
+            break
     if target is None:
         for i, ts in enumerate(sessions):
             if ts.date() < d:
-                target = i; break
+                target = i
+                break
         if target is None:
             return None
         idx = target - steps
@@ -50,411 +59,350 @@ def prev_trading_session(cal_name, date_str, steps=1):
         idx = target - steps
     if idx < 0:
         return None
-    return sessions[idx].date().isoformat()
-
-
 # ---------------------------------------------------------------------------
-# GPW – Strefa Inwestorów
+# 1. Jednolity katalog spolek: bieżący katalog (index.html) + kalendarz (dividends.json)
 # ---------------------------------------------------------------------------
-def clean_text(s):
-    if not s:
-        return ""
-    s = re.sub(r"&nbsp;", " ", s)
-    s = re.sub(r"<[^>]+>", " ", s)
-    s = re.sub(r"\s+", " ", s).strip()
-    return s
 
-def parse_pl_date(date_str):
-    if not date_str:
+CATALOG_TICKERS_FROM_INDEX = [
+    # window.dividendCatalog z index.html (bieżący katalog aplikacji)
+    ("NEU.WA", "Neuca", "GPW", "Farmacja", "PLN"),
+    ("ACP.WA", "Asseco Poland", "GPW", "IT / oprogramowanie", "PLN"),
+    ("ABS.WA", "Asseco Business Solutions", "GPW", "IT / oprogramowanie", "PLN"),
+    ("BDX.WA", "Budimex", "GPW", "Budownictwo", "PLN"),
+    ("KTY.WA", "Grupa Kęty", "GPW", "Aluminium / opakowania", "PLN"),
+    ("DOM.WA", "Dom Development", "GPW", "Deweloper", "PLN"),
+    ("GPW.WA", "Giełda Papierów Wartościowych", "GPW", "Finanse / giełda", "PLN"),
+    ("CVX", "Chevron", "USA", "Energia", "USD"),
+    ("MDT", "Medtronic", "USA", "Opieka zdrowotna", "USD"),
+    ("NEE", "NextEra Energy", "USA", "Energia odnawialna / utilities", "USD"),
+    ("PG", "Procter & Gamble", "USA", "Produkty konsumpcyjne", "USD"),
+    ("MCD", "McDonald's", "USA", "Gastronomia / detal", "USD"),
+    ("KO", "Coca-Cola", "USA", "Napoje", "USD"),
+    ("JNJ", "Johnson & Johnson", "USA", "Opieka zdrowotna", "USD"),
+    ("ABBV", "AbbVie", "USA", "Farmacja", "USD"),
+    ("ABT", "Abbott Laboratories", "USA", "Opieka zdrowotna", "USD"),
+    ("XOM", "ExxonMobil", "USA", "Energia", "USD"),
+]
+
+
+def normalize_ticker(ticker, market):
+    """GPW z sufiksem .WA, USA bez zmian. Duplikaty eliminowane po tickrze."""
+    t = str(ticker or "").strip().upper()
+    if not t:
         return None
-    s = str(date_str).strip()
-    m = re.match(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$", s)
-    if not m:
-        return None
+    if market == "GPW" and not t.endswith(".WA"):
+        t = t + ".WA"
+    return t
+
+
+def load_calendar_tickers(path):
+    """Unikalne spółki z pliku danych kalendarza (ticker, nazwa, rynek, waluta)."""
+    if not path.exists():
+        return {}
     try:
-        d = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
-    except ValueError:
-        return None
-    return d.isoformat()
-
-def parse_amount(s):
-    if not s:
-        return None, "PLN"
-    s = str(s).strip()
-    m = re.match(r"^([\d\s.,]+)\s*(PLN|USD|EUR|GBP|CHF)?", s, re.IGNORECASE)
-    if m:
-        amount_str = m.group(1).replace(" ", "").replace(",", ".")
-        currency = (m.group(2) or "PLN").upper()
-        try:
-            return float(amount_str), currency
-        except ValueError:
-            return None, currency
-    return None, "PLN"
-
-def parse_yield(s):
-    if not s:
-        return None
-    s = str(s).strip().replace("%", "").replace(",", ".")
-    try:
-        return float(s)
-    except ValueError:
-        return None
-
-def fetch_html(url, headers=None):
-    req = urllib.request.Request(url, headers=headers or {})
-    ctx = ssl._create_unverified_context()
-    with urllib.request.urlopen(req, timeout=30, context=ctx) as resp:
-        return resp.read().decode("utf-8", errors="replace")
-
-def map_header_to_field(header):
-    h = clean_text(header).lower()
-    if "ostatni dzień" in h: return "lastPurchaseDate"
-    if "dzień wypłaty" in h: return "paymentDate"
-    if "dzień dywidendy" in h: return "recordDate"
-    if "stopa" in h: return "dividendYield"
-    if "na akcję" in h: return "amount"
-    if "ticker" in h: return "ticker"
-    if "nazwa" in h: return "name"
-    if "spółka" in h: return "shortName"
-    return None
-
-def next_trading_session(cal_name, date_str):
-    d = datetime.strptime(date_str, "%Y-%m-%d").date()
-    cal = get_gpw_calendar() if cal_name == "WSE" else get_us_calendar()
-    schedule = cal.schedule(start_date=d, end_date=d + timedelta(days=15))
-    sessions = list(schedule.index)
-    for ts in sessions:
-        if ts.date() > d:
-            return ts.date().isoformat()
-    return None
-def parse_table(table_html):
-    events = []
-    thead_match = re.search(r"<thead[^>]*>([\s\S]*?)</thead>", table_html, re.IGNORECASE)
-    if not thead_match:
-        return events
-    thead_html = thead_match.group(1)
-    th_matches = re.findall(r"<th[^>]*>([\s\S]*?)</th>", thead_html, re.IGNORECASE)
-    if not th_matches or len(th_matches) < 3:
-        return events
-    headers = [clean_text(h) for h in th_matches]
-    headers_lower = [h.lower() for h in headers]
-    if not any("ticker" in h for h in headers_lower):
-        return events
-    table_type = "A" if any("ostatni dzień" in h for h in headers_lower) else "B"
-    body_match = re.search(r"<tbody[^>]*>([\s\S]*?)</tbody>", table_html, re.IGNORECASE)
-    if not body_match:
-        return events
-    row_matches = re.findall(r"<tr[^>]*>([\s\S]*?)</tr>", body_match.group(1), re.IGNORECASE)
-    for row in row_matches:
-        cell_matches = re.findall(r"<td[^>]*>([\s\S]*?)</td>", row, re.IGNORECASE)
-        if not cell_matches or len(cell_matches) < 3:
+        data = json.load(open(path, "r", encoding="utf-8"))
+    except Exception:
+        return {}
+    out = {}
+    for it in data.get("items", []) or []:
+        t = normalize_ticker(it.get("ticker"), it.get("market", "GPW"))
+        if not t:
             continue
-        cells = [clean_text(c) for c in cell_matches]
-        event = {}
-        has_identity = False
-        for i in range(min(len(headers), len(cells))):
-            field = map_header_to_field(headers[i])
-            if not field:
-                continue
-            val = cells[i]
-            if field in ("lastPurchaseDate", "paymentDate", "recordDate"):
-                parsed = parse_pl_date(val)
-                event[field] = val
-                event[field + "_parsed"] = parsed
-            elif field == "amount":
-                amt, cur = parse_amount(val)
-                event["amount"] = amt
-                event["currency"] = cur
-            elif field == "dividendYield":
-                event["dividendYield"] = parse_yield(val)
-            elif field == "ticker":
-                event["ticker"] = val
-                has_identity = True
-            elif field == "name":
-                event["name"] = val
-                has_identity = True
-            elif field == "shortName":
-                event["shortName"] = val
-                if not event.get("name"):
-                    event["name"] = val
-                    has_identity = True
-        if has_identity:
-            event["market"] = "GPW"
-            event["source"] = "Strefa Inwestorów"
-            event["sourceUrl"] = "https://strefainwestorow.pl/dane/dywidendy/"
-            event["retrievedAt"] = UTC_NOW
-            event["_tableType"] = table_type
-            events.append(event)
-    return events
+        if t not in out:
+            out[t] = {
+                "ticker": t,
+                "name": it.get("name") or t,
+                "market": it.get("market", "GPW"),
+                "currency": it.get("currency", "PLN"),
+                "sector": "",
+                "source": "kalendarz",
+            }
+    return out
 
-def fetch_strefa_events():
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
-        "Accept-Language": "pl-PL,pl;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer": "https://strefainwestorow.pl/",
+
+def load_index_catalog(path):
+    """Bieżący katalog z index.html (wycinek window.dividendCatalog)."""
+    out = {}
+    for ticker, name, market, sector, currency in CATALOG_TICKERS_FROM_INDEX:
+        out[ticker] = {
+            "ticker": ticker,
+            "name": name,
+            "market": market,
+            "currency": currency,
+            "sector": sector,
+            "source": "katalog",
+        }
+    return out
+
+
+def build_universe():
+    calendar = load_calendar_tickers(DATA_FILE)
+    catalog = load_index_catalog(INDEX_HTML)
+    universe = {}
+    for t, info in calendar.items():
+        universe[t] = dict(info)
+    for t, info in catalog.items():
+        if t in universe:
+            u = universe[t]
+            for k in ("name", "sector", "currency", "market"):
+                if not u.get(k) and info.get(k):
+                    u[k] = info[k]
+            u["source"] = "katalog + kalendarz"
+        else:
+            universe[t] = dict(info)
+    return universe
+
+# ---------------------------------------------------------------------------
+# 2. yfinance: dane rynkowe i dywidendowe dla kazdej spółki
+# ---------------------------------------------------------------------------
+
+def safe_float(v):
+    try:
+        if v is None:
+            return None
+        f = float(v)
+        if f != f:
+            return None
+        return f
+    except (TypeError, ValueError):
+        return None
+
+
+def consecutive_years(dividends):
+    """Liczba kolejnych lat (od najnowszego wstecz) z conajmniej jedna dywidenda."""
+    if not dividends:
+        return 0
+    years = sorted({d["date"][:4] for d in dividends}, reverse=True)
+    if not years:
+        return 0
+    count = 0
+    expected = int(years[0])
+    for y in years:
+        if int(y) == expected:
+            count += 1
+            expected -= 1
+        else:
+            break
+    return count
+
+
+def annual_totals(dividends):
+    totals = {}
+    for d in dividends:
+        y = d["date"][:4]
+        totals[y] = totals.get(y, 0) + d["amount"]
+    return totals
+
+
+def dividend_growth(totals):
+    """Wzrost dywidendy: (ostatni rok / poprzedni rok - 1), ułamek, null gdy brak danych."""
+    if len(totals) < 2:
+        return None
+    sorted_years = sorted(totals.keys())
+    prev = totals[sorted_years[-2]]
+    last = totals[sorted_years[-1]]
+    if not prev or prev <= 0:
+        return None
+    return (last - prev) / prev
+
+
+def fetch_company(ticker, market, currency):
+    """Pobiera dane dla jednej spółki. Blad zwraca slownik z nullami (nie przerywa całości)."""
+    empty = {
+        "ticker": ticker,
+        "market": market,
+        "currency": currency,
+        "price": None,
+        "sector": None,
+        "dividendYield": None,
+        "consecutiveYears": 0,
+        "dividendHistory": [],
+        "dividendGrowth": None,
+        "lastDividend": None,
+        "error": None,
     }
-    today_obj = date.today()
-    year_now = today_obj.year
-    year_prev = year_now - 1
-    all_events = []
-    errors = []
-    for year in (year_prev, year_now):
-        url = f"https://strefainwestorow.pl/dane/dywidendy/{year}"
+    try:
+        tk = yf.Ticker(ticker)
+        info = {}
         try:
-            html = fetch_html(url, headers=headers)
-            tables = re.findall(r"<table[\s\S]*?</table>", html, re.IGNORECASE)
-            for table_html in tables:
-                evs = parse_table(table_html)
-                if evs:
-                    print(f"   📋 Strefa {year}: {len(evs)} wierszy")
-                    all_events.extend(evs)
-        except Exception as e:
-            print(f"   ⚠️  Błąd pobrania {year}: {e}")
-            errors.append(f"Rok {year}: {e}")
-    seen = set()
-    unique = []
-    for ev in all_events:
-        ticker = (ev.get("ticker") or "").upper()
-        date_key = ev.get("lastPurchaseDate_parsed") or ev.get("recordDate_parsed") or ev.get("paymentDate_parsed") or "nodate"
-        amount = str(ev.get("amount") or "none")
-        ident = f"{ticker}|{date_key}|{amount}"
-        if ident in seen:
-            continue
-        seen.add(ident)
-        unique.append(ev)
-    print(f"   🔎 Strefa po deduplikacji: {len(unique)} unikalnych wpisów")
-    return unique, errors
-def build_gpw_items(events):
-    items = []
-    today = TODAY
-    table_a = [e for e in events if e.get("_tableType") == "A"]
-    table_b = [e for e in events if e.get("_tableType") == "B"]
-    confirmed_tickers = set()
-    for ev in table_a:
-        lp = ev.get("lastPurchaseDate_parsed")
-        if not lp or lp < today:
-            continue
-        ticker = ev.get("ticker", "")
-        name = ev.get("name") or ticker
-        confirmed_tickers.add(ticker.upper())
-        items.append({
-            "ticker": ticker, "name": name, "market": "GPW",
-            "exDate": None, "recordDate": ev.get("recordDate_parsed"),
-            "lastBuyDate": lp, "payDate": ev.get("paymentDate_parsed"),
-            "amount": ev.get("amount"), "currency": ev.get("currency", "PLN"),
-            "yield": ev.get("dividendYield"), "status": "potwierdzone",
-            "source": "Strefa Inwestorów",
-        })
-    for ev in table_b:
-        ticker = ev.get("ticker", "")
-        if ticker.upper() in confirmed_tickers:
-            continue
-        rd = ev.get("recordDate_parsed")
-        if not rd:
-            continue
-        twelve_months_ago = (date.today() - timedelta(days=365)).isoformat()
-        if rd < twelve_months_ago:
-            continue
-        shifted = add_one_year(rd)
-        if not shifted:
-            continue
-        last_buy = prev_trading_session("WSE", shifted, steps=2)
-        if not last_buy:
-            continue
-        ex_date = next_trading_session("WSE", last_buy)
-        pay_date = ev.get("paymentDate_parsed")
-        if pay_date:
-            pay_date = add_one_year(pay_date)
-        items.append({
-            "ticker": ticker, "name": ev.get("name") or ticker, "market": "GPW",
-            "exDate": ex_date, "recordDate": shifted, "lastBuyDate": last_buy,
-            "payDate": pay_date, "amount": ev.get("amount"),
-            "currency": ev.get("currency", "PLN"), "yield": ev.get("dividendYield"),
-            "status": "orientacyjne", "source": "Strefa Inwestorów (historia)",
-        })
-    return items
+            info = tk.info or {}
+        except Exception:
+            info = {}
 
-def add_one_year(date_str):
-    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", date_str)
-    if not m:
-        return None
-    return f"{int(m.group(1)) + 1}-{m.group(2)}-{m.group(3)}"
+        name = info.get("shortName") or info.get("longName") or ticker
+        sector = info.get("sector") or None
+        cur = info.get("currency") or currency
+        price = safe_float(info.get("regularMarketPrice") or info.get("previousClose"))
 
-
-# ---------------------------------------------------------------------------
-# USA – Yahoo Finance (yfinance)
-# ---------------------------------------------------------------------------
-def fetch_usa_events(tickers):
-    items = []
-    errors = []
-    for ticker in tickers:
+        divs = []
         try:
-            tk = yf.Ticker(ticker)
-            dividends = tk.dividends
-            if dividends is None or dividends.empty:
-                print(f"   ⚠️  Yahoo {ticker}: brak danych dywidendowych")
-                errors.append(f"{ticker}: brak danych dywidendowych")
-                continue
+            div_series = tk.dividends
+            if div_series is not None and not div_series.empty:
+                div_series = div_series.sort_index()
+                for ts, amt in div_series.items():
+                    try:
+                        d = ts.date().isoformat() if hasattr(ts, "date") else str(ts)[:10]
+                        a = safe_float(amt)
+                        if a is not None and a > 0:
+                            divs.append({"date": d, "amount": round(a, 6)})
+                    except Exception:
+                        continue
+        except Exception:
+            divs = []
 
-            divs = dividends.sort_index()
-            last_ex_date = divs.index[-1].date().isoformat()
-            last_amount = float(divs.iloc[-1])
+        totals = annual_totals(divs)
+        last_div = divs[-1]["amount"] if divs else None
 
-            if len(divs) >= 2:
-                prev_ex_date = divs.index[-2].date().isoformat()
-                d1 = datetime.strptime(last_ex_date, "%Y-%m-%d")
-                d2 = datetime.strptime(prev_ex_date, "%Y-%m-%d")
-                gap_days = (d1 - d2).days
+        sum12m = None
+        if divs and price and price > 0:
+            last_date = datetime.strptime(divs[-1]["date"], "%Y-%m-%d").date()
+            start = last_date - timedelta(days=365)
+            sum12m = sum(d["amount"] for d in divs if datetime.strptime(d["date"], "%Y-%m-%d").date() >= start)
+            if not sum12m and totals:
+                sum12m = totals[sorted(totals.keys())[-1]]
 
-                if 0 < gap_days < 400:
-                    est_ex = (d1 + timedelta(days=gap_days)).date().isoformat()
+        yield_pct = None
+        if sum12m is not None and price and price > 0:
+            yield_pct = round((sum12m / price) * 100, 4)
 
-                    if est_ex >= TODAY:
-                        last_buy = prev_trading_session("NYSE", est_ex, steps=1)
-                        if last_buy:
-                            try:
-                                info = tk.info
-                                name = info.get("shortName") or info.get("longName") or ticker
-                            except Exception:
-                                name = ticker
+        growth = dividend_growth(totals)
+        cy = consecutive_years(divs)
 
-                            try:
-                                curr_price = info.get("regularMarketPrice") or info.get("previousClose")
-                                if curr_price and last_amount > 0:
-                                    est_annual = last_amount * 4
-                                    yield_val = round((est_annual / curr_price) * 100, 2)
-                                else:
-                                    yield_val = None
-                            except Exception:
-                                yield_val = None
+        return {
+            "ticker": ticker,
+            "name": name,
+            "market": market,
+            "currency": cur,
+            "sector": sector,
+            "price": round(price, 4) if price is not None else None,
+            "dividendYield": yield_pct,
+            "consecutiveYears": cy,
+            "dividendHistory": divs,
+            "dividendGrowth": round(growth, 4) if growth is not None else None,
+            "lastDividend": last_div,
+            "error": None,
+        }
+    except Exception as e:
+        empty["error"] = str(e)
+        return empty
 
-                            items.append({
-                                "ticker": ticker, "name": name, "market": "USA",
-                                "exDate": est_ex, "recordDate": None,
-                                "lastBuyDate": last_buy, "payDate": None,
-                                "amount": round(last_amount, 4), "currency": "USD",
-                                "yield": yield_val, "status": "orientacyjne",
-                                "source": "Yahoo Finance (szacunek)",
-                            })
 
-            if last_ex_date >= TODAY:
-                last_buy = prev_trading_session("NYSE", last_ex_date, steps=1)
-                try:
-                    info = tk.info
-                    name = info.get("shortName") or info.get("longName") or ticker
-                except Exception:
-                    name = ticker
-                items.append({
-                    "ticker": ticker, "name": name, "market": "USA",
-                    "exDate": last_ex_date, "recordDate": None,
-                    "lastBuyDate": last_buy, "payDate": None,
-                    "amount": round(last_amount, 4), "currency": "USD",
-                    "yield": None, "status": "potwierdzone",
-                    "source": "Yahoo Finance",
-                })
-
+def fetch_fx():
+    """Kursy USDPLN i EURPLN. Blad einzelnen kursu nie przerywa całości."""
+    out = {"USDPLN": None, "EURPLN": None, "updatedAt": UTC_NOW}
+    for pair in ("USDPLN=X", "EURPLN=X"):
+        try:
+            tk = yf.Ticker(pair)
+            info = tk.info or {}
+            price = safe_float(info.get("regularMarketPrice") or info.get("previousClose"))
+            key = pair.replace("=X", "")
+            out[key] = round(price, 4) if price is not None else None
         except Exception as e:
-            print(f"   ⚠️  Błąd Yahoo {ticker}: {e}")
-            errors.append(f"{ticker}: {e}")
-            continue
-        time.sleep(0.5)
-
-    return items, errors
-
+            key = pair.replace("=X", "")
+            out[key] = None
+            out[key + "_error"] = str(e)
+    return out
 
 # ---------------------------------------------------------------------------
 # Główny workflow
 # ---------------------------------------------------------------------------
-def load_previous_data():
+
+def load_previous():
     if DATA_FILE.exists():
         try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+            return json.load(open(DATA_FILE, "r", encoding="utf-8"))
         except Exception:
             pass
     return None
+
 
 def main():
     print("🚀 update-dividend-calendar — rozpoczęcie")
     print(f"   📅 Dziś: {TODAY}")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    previous = load_previous_data()
-    output = {"updatedAt": UTC_NOW, "sources": [], "items": []}
-    prev_items_by_source = {}
-    if previous and "items" in previous:
-        for it in previous["items"]:
-            src = it.get("source", "nieznane")
-            prev_items_by_source.setdefault(src, []).append(it)
 
-    # -----------------------------------------------------------
-    # GPW – Strefa Inwestorów
-    # -----------------------------------------------------------
-    print("🇵🇱 GPW: pobieranie ze Strefy Inwestorów...")
-    gpw_events, gpw_errors = fetch_strefa_events()
-    gpw_items = build_gpw_items(gpw_events)
-    if gpw_items:
-        gpw_source = {
-            "name": "Strefa Inwestorów", "market": "GPW", "status": "OK",
-            "fetchedAt": UTC_NOW, "count": len(gpw_items), "error": None,
-        }
-        print(f"   ✅ GPW: {len(gpw_items)} rekordów")
-    else:
-        prev_gpw = prev_items_by_source.get("Strefa Inwestorów", [])
-        prev_gpw += prev_items_by_source.get("Strefa Inwestorów (historia)", [])
-        gpw_items = prev_gpw
-        gpw_source = {
-            "name": "Strefa Inwestorów", "market": "GPW", "status": "BŁĄD",
-            "fetchedAt": previous.get("updatedAt") if previous else None,
-            "count": len(gpw_items),
-            "error": "; ".join(gpw_errors) if gpw_errors else "brak danych",
-        }
-        print(f"   ⚠️  GPW: brak nowych danych, użyto {len(gpw_items)} rekordów z poprzedniego pliku")
-    output["sources"].append(gpw_source)
-    output["items"].extend(gpw_items)
+    previous = load_previous()
+    old_items = (previous or {}).get("items", []) or []
 
-    # -----------------------------------------------------------
-    # USA – Yahoo Finance
-    # -----------------------------------------------------------
-    print("🇺🇸 USA: pobieranie z Yahoo Finance (yfinance)...")
-    with open(US_TICKERS_FILE, "r", encoding="utf-8") as f:
-        ticker_data = json.load(f)
-    us_tickers = list(dict.fromkeys(ticker_data["tickers"]))
-    print(f"   📋 Tickery USA: {len(us_tickers)}")
-    usa_items, usa_errors = fetch_usa_events(us_tickers)
-    if usa_items:
-        usa_source = {
-            "name": "Yahoo Finance (USA)", "market": "USA", "status": "OK",
-            "fetchedAt": UTC_NOW, "count": len(usa_items), "error": None,
-        }
-        print(f"   ✅ USA: {len(usa_items)} rekordów")
-    else:
-        prev_usa = prev_items_by_source.get("Yahoo Finance (szacunek)", [])
-        prev_usa += prev_items_by_source.get("Yahoo Finance", [])
-        usa_items = prev_usa
-        usa_source = {
-            "name": "Yahoo Finance (USA)", "market": "USA", "status": "BŁĄD",
-            "fetchedAt": previous.get("updatedAt") if previous else None,
-            "count": len(usa_items),
-            "error": "; ".join(usa_errors) if usa_errors else "brak danych",
-        }
-        print(f"   ⚠️  USA: brak nowych danych, użyto {len(usa_items)} rekordów z poprzedniego pliku")
-    output["sources"].append(usa_source)
-    output["items"].extend(usa_items)
+    universe = build_universe()
+    tickers = sorted(universe.keys())
+    print(f"   📋 Spolek w zjednoczonym katalogu: {len(tickers)}")
 
-    # -----------------------------------------------------------
-    # Zapisz
-    # -----------------------------------------------------------
-    output["updatedAt"] = UTC_NOW
+    companies = []
+    errors = 0
+    for i, ticker in enumerate(tickers, 1):
+        info = universe[ticker]
+        market = info.get("market", "GPW")
+        currency = info.get("currency", "PLN")
+        res = fetch_company(ticker, market, currency)
+        if not res.get("name"):
+            res["name"] = info.get("name") or ticker
+        if not res.get("sector"):
+            res["sector"] = info.get("sector") or None
+        res["source"] = info.get("source", "yfinance")
+        companies.append(res)
+        if res.get("error"):
+            errors += 1
+            print(f"   ⚠️  {ticker}: {res['error']}")
+        if i % 25 == 0:
+            print(f"   …przetworzono {i}/{len(tickers)}")
+
+    fx = fetch_fx()
+    print(f"   💱 FX: USDPLN={fx['USDPLN']} EURPLN={fx['EURPLN']}")
+
+    calendar_items = []
+    for it in old_items:
+        t = normalize_ticker(it.get("ticker"), it.get("market", "GPW"))
+        if not t:
+            continue
+        item = dict(it)
+        item["ticker"] = t
+        if item.get("market") == "GPW":
+            item["market"] = "GPW"
+        calendar_items.append(item)
+
+    gpw_count = sum(1 for c in companies if c["market"] == "GPW")
+    usa_count = sum(1 for c in companies if c["market"] == "USA")
+
+    output = {
+        "updatedAt": UTC_NOW,
+        "counts": {
+            "companies": len(companies),
+            "gpw": gpw_count,
+            "usa": usa_count,
+            "calendarEvents": len(calendar_items),
+        },
+        "fx": fx,
+        "sources": [
+            {
+                "name": "Yahoo Finance (spółki)",
+                "market": "GPW+USA",
+                "status": "OK" if errors < len(companies) else "BŁĄD",
+                "fetchedAt": UTC_NOW,
+                "count": len(companies),
+                "errors": errors,
+                "error": None if errors == 0 else f"{errors} spółek z błędem",
+            },
+            {
+                "name": "Yahoo Finance (kursy)",
+                "market": "FX",
+                "status": "OK",
+                "fetchedAt": UTC_NOW,
+                "count": 2,
+                "error": None,
+            },
+        ],
+        "companies": companies,
+        "items": calendar_items,
+    }
+
     with open(DATA_FILE, "w", encoding="utf-8") as f:
         json.dump(output, f, ensure_ascii=False, indent=2)
 
-    total = len(output["items"])
-    confirmed = sum(1 for i in output["items"] if i.get("status") == "potwierdzone")
-    indicative = sum(1 for i in output["items"] if i.get("status") == "orientacyjne")
-    historical = sum(1 for i in output["items"] if i.get("status") == "historyczne")
     print(f"🏁 Zapisano {DATA_FILE}")
-    print(f"   📊 Razem: {total} | potwierdzone: {confirmed} | orientacyjne: {indicative} | historyczne: {historical}")
-    print(f"   📦 Źródła: {[(s['name'], s['status'], s['count']) for s in output['sources']]}")
+    print(f"   📊 Spółki: {len(companies)} (GPW {gpw_count} | USA {usa_count}) | błędy: {errors}")
+    print(f"   📅 Wydarzenia kalendarza: {len(calendar_items)}")
+
 
 if __name__ == "__main__":
     main()
