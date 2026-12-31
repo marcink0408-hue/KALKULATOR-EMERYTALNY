@@ -2,11 +2,13 @@ name: Update Dividend Calendar
 
 on:
   schedule:
-    - cron: '0 9 * * *'   # codziennie o 9:00 UTC (przed sesją USA)
+    - cron: '0 8 * * *'   # codziennie o 8:00 UTC
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: dividend-calendar
@@ -15,23 +17,70 @@ concurrency:
 jobs:
   update-dividend-calendar:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Python
+        uses: actions/setup-python@v4
         with:
-          node-version: '20'
+          python-version: '3.x'
 
-      - name: Fetch dividend calendar from Alpha Vantage + FMP (USA) + Yahoo Finance (GPW) and update Firebase
-        env:
-          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
-          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
-        run: node .github/scripts/update-dividend-calendar.js
+      - name: Install dependencies
+        run: |
+          pip install yfinance pandas_market_calendars
 
-      - name: Show workflow summary
-        run: echo "✅ Kalendarz dywidend Dividend Hub zakończony. Sprawdź logi wyżej dla szczegółów i zapisu do Firebase (węzeł kalkulator_emerytalny_dane_rynkowe/dividend_hub/calendar)."
+      - name: Generate dividend calendar data
+        run: |
+          python .github/scripts/update-dividend-calendar.py
+
+      - name: Commit and push if changed
+        id: commit
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          if git diff --quiet -- data/dividends.json; then
+            echo "No changes to data/dividends.json"
+            echo "changed=false" >> $GITHUB_OUTPUT
+          else
+            git add data/dividends.json
+            git commit -m "Auto-update: dividend calendar data"
+            git push
+            echo "changed=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Deploy to GitHub Pages
+        if: steps.commit.outputs.changed == 'true'
+        environment:
+          name: github-pages
+          url: ${{ steps.deployment.outputs.page_url }}
+        runs-on: ubuntu-latest
+        steps:
+          - name: Checkout repository
+            uses: actions/checkout@v4
+
+          - name: Configure GitHub Pages
+            uses: actions/configure-pages@v5
+
+          - name: Prepare static files for deployment
+            run: |
+              mkdir -p dist dist/data
+              cp index.html dist/
+              cp favicon.svg dist/
+              cp favicon.ico dist/
+              cp dywidendy.html dist/
+              cp zus.webp dist/
+              cp dividend-ticker-catalog.json dist/
+              cp FIREBASE_RULES.json dist/
+              cp README.md dist/
+              cp data/dividends.json dist/data/
+
+          - name: Upload artifact to GitHub Pages
+            uses: actions/upload-pages-artifact@v3
+            with:
+              path: 'dist'
+
+          - name: Deploy to GitHub Pages
+            id: deployment
+            uses: actions/deploy-pages@v4

@@ -103,7 +103,6 @@ const FB_PATH = 'kalkulator_emerytalny_dane_rynkowe';
 
 // Udostępnij konfigurację Firebase globalnie, aby funkcje spoza modułu
 // (divRefreshCalendar itp.) mogły z niej korzystać.
-window.FB_DB_URL = FB_DB_URL;
 window.FB_PATH = FB_PATH;
 
 function initFirebase() {
@@ -1680,7 +1679,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
             <div class="div-title">🔧 Diagnostyka źródeł danych dywidendowych</div>
             <button class="btn-small" onclick="divRefreshDiagnostics()">Odśwież</button>
           </div>
-          <div id="divDiagnosticsStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie diagnostyki…</div>
+          <div id="divDiagnosticsStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie diagnostyki z data/dividends.json…</div>
           <div id="divDiagnosticsList" style="font-size:.72rem"></div>
         </div>
 
@@ -1696,7 +1695,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
             <button class="btn-small" onclick="divFilterCalendar('history')" id="divFilterHistory">Historia</button>
           </div>
           <div id="divCalendarSource" style="font-size:.68rem;color:var(--muted);margin:0 0 4px 0">Źródło: — | aktualizacja: —</div>
-          <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z Firebase…</div>
+          <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z data/dividends.json…</div>
           <div id="divCalendarList" style="font-size:.72rem"></div>
         </div>
 
@@ -3275,7 +3274,6 @@ function divRenderTransactions(){
 }
 
 // ===== KALENDARZ DYWIDEND =====
-const FB_CALENDAR_PATH = 'kalkulator_emerytalny_kalendarz_dywidendowy';
 window.divCalendarData = [];
 window.divCalendarLastUpdate = null;
 window.divCalendarStatus = 'BRAK DANYCH';
@@ -3286,75 +3284,65 @@ function divRefreshCalendar() {
   const listEl = $('divCalendarList');
   const sourceBadge = $('divCalendarSourceBadge');
   const sourceLine = $('divCalendarSource');
-  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z Firebase…';
+  if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z data/dividends.json…';
   if (listEl) listEl.innerHTML = '';
   if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
   if (sourceLine) sourceLine.textContent = 'Źródło: — | aktualizacja: —';
-  const url = window.FB_DB_URL + '/' + FB_CALENDAR_PATH + '.json';
+  const url = './data/dividends.json?t=' + Date.now();
   fetch(url, { headers: { 'Accept': 'application/json' } })
     .then(async res => {
-      if (res.status === 401) throw new Error('401_UNAUTHORIZED');
       if (!res.ok) throw new Error('HTTP ' + res.status);
       return await res.json();
     })
     .then(data => {
-      if (!data || Object.keys(data).length === 0) {
-        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza w Firebase.'; statusEl.style.color = 'var(--amber)'; }
+      if (!data || !data.items || data.items.length === 0) {
+        if (statusEl) { statusEl.textContent = 'Brak danych kalendarza.'; statusEl.style.color = 'var(--amber)'; }
         if (sourceBadge) { sourceBadge.textContent = 'Źródło: brak danych'; sourceBadge.style.color = 'var(--amber)'; }
         if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych.</div>';
         return;
       }
-      const rawEvents = Object.keys(data)
-        .filter(key => !key.startsWith('_'))
-        .map(key => ({ id: key, ...data[key] }));
-
-      // Walidacja: usuń rekordy bez tickera lub nazwy
-      const validEvents = rawEvents.filter(ev => {
-        const ticker = String(ev.ticker || '').trim();
-        const name = String(ev.name || '').trim();
-        return ticker && ticker !== '—' && name && name !== '—';
-      });
-
-      // Usuń duplikaty: ten sam ticker + ta sama data ex-dividend
-      const seen = new Set();
-      const uniqueEvents = validEvents.filter(ev => {
-        const exDate = ev.exDividendDate || ev.recordDate_parsed || ev.lastPurchaseDate_parsed || ev.estimatedPurchaseDate || '';
-        const key = String(ev.ticker || '') + '|' + String(exDate);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-
-      // Nie przypisuj historycznych dat wypłaty do przyszłych wydarzeń
       const now = divCalendarToday();
-      const cleanedEvents = uniqueEvents.map(ev => {
-        const cleaned = { ...ev };
-        // Jeśli data wypłaty jest w przeszłości, a brak daty ex-dividend/zakupu, oznacz jako historyczną
-        if (ev.paymentDate_parsed && ev.paymentDate_parsed < now && !ev.exDividendDate && !ev.lastPurchaseDate_parsed && !ev.estimatedPurchaseDate) {
-          cleaned.historicalRecord = true;
-          cleaned.type = ev.type || 'HISTORYCZNA';
-        }
-        return cleaned;
+      const items = data.items.map(function(it) {
+        // Map new structure to legacy field names expected by the renderer
+        const typeMap = {
+          'potwierdzone': 'POTWIERDZONE',
+          'orientacyjne': 'ORIENTACYJNE',
+          'historyczne': 'HISTORYCZNA'
+        };
+        return {
+          ticker: it.ticker || '—',
+          name: it.name || '—',
+          market: it.market || 'GPW',
+          exDividendDate: it.exDate || null,
+          recordDate_parsed: it.recordDate || null,
+          lastPurchaseDate_parsed: it.lastBuyDate || null,
+          paymentDate_parsed: it.payDate || null,
+          estimatedPurchaseDate: it.status === 'orientacyjne' ? it.lastBuyDate : null,
+          type: typeMap[it.status] || 'ORIENTACYJNE',
+          amount: it.amount != null ? it.amount : null,
+          currency: it.currency || 'PLN',
+          dividendYield: it.yield != null ? it.yield : null,
+          source: it.source || '—',
+          sourceUrl: '',
+          retrievedAt: it.retrievedAt || data.updatedAt || null,
+          historicalRecord: false
+        };
       });
-
-      window.divCalendarData = cleanedEvents;
-      window.divCalendarLastUpdate = data._lastUpdated || null;
+      window.divCalendarData = items;
+      window.divCalendarLastUpdate = data.updatedAt || null;
       window.divCalendarStatus = 'AKTUALNE';
-      // Źródło: najpierw z metadanych Firebase, potem z pierwszego wydarzenia
-      let source = data._source || '';
-      const sourceUrl = data._sourceUrl || '';
-      if (!source && cleanedEvents.length > 0) {
-        source = cleanedEvents[0].source || '';
+      let source = '';
+      if (data.sources && data.sources.length > 0) {
+        source = data.sources.map(s => s.name).join(', ');
       }
       if (!source) source = 'nieznane';
       const updated = window.divCalendarLastUpdate ? new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') : '—';
       if (statusEl) {
-        statusEl.textContent = '✅ Kalendarz: ' + cleanedEvents.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
+        statusEl.textContent = '✅ Kalendarz: ' + items.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
         statusEl.style.color = 'var(--green)';
       }
       if (sourceBadge) {
-        const host = sourceUrl ? sourceUrl.replace('https://','').replace('http://','').split('/')[0] : '';
-        sourceBadge.textContent = 'Źródło: ' + source + (host ? ' (' + host + ')' : '');
+        sourceBadge.textContent = 'Źródło: ' + source;
         sourceBadge.style.color = 'var(--green)';
       }
       if (sourceLine) {
@@ -3364,13 +3352,8 @@ function divRefreshCalendar() {
     })
     .catch(err => {
       console.warn('Błąd kalendarza:', err.message);
-      if (err.message === '401_UNAUTHORIZED') {
-        if (statusEl) { statusEl.textContent = '❌ Brak dostępu do kalendarza (401).'; statusEl.style.color = 'var(--red)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd 401'; sourceBadge.style.color = 'var(--red)'; }
-      } else {
-        if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
-        if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
-      }
+      if (statusEl) { statusEl.textContent = '❌ Błąd kalendarza: ' + err.message; statusEl.style.color = 'var(--red)'; }
+      if (sourceBadge) { sourceBadge.textContent = 'Źródło: błąd'; sourceBadge.style.color = 'var(--red)'; }
       if (window.divCalendarData && window.divCalendarData.length > 0) divRenderCalendar();
     });
 }
@@ -3602,66 +3585,62 @@ function divCalendarEventHTML(ev, kind, now) {
 function divRefreshDiagnostics() {
   const statusEl = $('divDiagnosticsStatus');
   const listEl = $('divDiagnosticsList');
-  if (statusEl) statusEl.textContent = 'Ładowanie diagnostyki źródeł…';
-  const paths = [
-    { path: '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json', label: 'Strefa Inwestorów' },
-    { path: '/kalkulator_emerytalny_kalendarz_dywidendowy_status_usa.json', label: 'Yahoo Finance (USA)' }
-  ];
+  if (statusEl) statusEl.textContent = 'Ładowanie diagnostyki z data/dividends.json…';
+  const url = './data/dividends.json?t=' + Date.now();
+  fetch(url, { headers: { 'Accept': 'application/json' } })
+    .then(async res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    })
+    .then(data => {
+      if (!data || !data.sources) {
+        if (statusEl) statusEl.textContent = 'Brak danych diagnostycznych.';
+        if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-style:italic">Brak danych diagnostycznych źródeł.</div>';
+        return;
+      }
+      // Convert sources array to legacy object format for the renderer
+      const sourcesObj = {};
+      let totalFetched = 0;
+      let totalValid = 0;
+      let totalRejected = 0;
+      let totalDups = 0;
+      let confirmedCount = 0;
+      let indicativeCount = 0;
+      let historicalCount = 0;
 
-  Promise.all(paths.map(p =>
-    fetch(window.FB_DB_URL + p.path, { headers: { 'Accept': 'application/json' } })
-      .then(async res => {
-        if (res.status === 401) return { _error: 401, path: p.path, label: p.label };
-        if (!res.ok) return { _error: res.status, path: p.path, label: p.label };
-        return await res.json();
-      })
-      .catch(e => ({ _error: 'network', _message: e.message, path: p.path, label: p.label }))
-  ))
-    .then(results => {
-      const merged = { _lastUpdated: null, sources: {}, confirmedCount: 0, indicativeCount: 0, historicalCount: 0, status: 'BRAK DANYCH' };
-      let anyOk = false;
-      let anyError = false;
-      let anyData = false;
-
-      results.forEach(r => {
-        if (r._error) {
-          anyError = true;
-          console.warn('Diagnostyka błąd ścieżki ' + r.path + ' (' + (r.label || '') + '): ' + (r._message || r._error));
-          // Dodaj źródło z błędem do sources, aby diagnostyka pokazywała które źródło nie działa
-          if (!merged.sources[r.label || r.path]) {
-            merged.sources[r.label || r.path] = {
-              status: r._error === 401 ? 'BŁĄD DOSTĘPU' : (r._error === 'network' ? 'BŁĄD SIECI' : 'BŁĄD HTTP ' + r._error),
-              count: 0,
-              validCount: 0,
-              rejectedCount: 0,
-              duplicateCount: 0,
-              error: r._message || r._error,
-              lastRun: null
-            };
-          }
-          return;
-        }
-        if (!r || typeof r !== 'object') return;
-        anyData = true;
-        if (r._lastUpdated && (!merged._lastUpdated || r._lastUpdated > merged._lastUpdated)) {
-          merged._lastUpdated = r._lastUpdated;
-        }
-        if (r.sources) {
-          Object.keys(r.sources).forEach(k => {
-            merged.sources[k] = r.sources[k];
-          });
-        }
-        if (r.confirmedCount != null) merged.confirmedCount += r.confirmedCount;
-        if (r.indicativeCount != null) merged.indicativeCount += r.indicativeCount;
-        if (r.historicalCount != null) merged.historicalCount += r.historicalCount;
-        if (r.status === 'OK') anyOk = true;
+      data.sources.forEach(function(s) {
+        sourcesObj[s.name] = {
+          count: s.count || 0,
+          validCount: s.status === 'OK' ? s.count : 0,
+          rejectedCount: 0,
+          duplicateCount: 0,
+          status: s.status,
+          market: s.market,
+          lastRun: s.fetchedAt || null,
+          error: s.error || null,
+          errors: s.error ? [s.error] : []
+        };
+        totalFetched += s.count || 0;
+        if (s.status === 'OK') totalValid += s.count;
       });
 
-      // Ogólny status: OK jeśli któreś źródło działa poprawnie
-      if (anyOk) merged.status = 'OK';
-      else if (anyError && !anyData) merged.status = 'BŁĄD';
-      else if (anyError && anyData) merged.status = 'CZĘŚCIOWE DANE';
-      else merged.status = 'BRAK DANYCH';
+      // Count items by status
+      if (data.items) {
+        data.items.forEach(function(it) {
+          if (it.status === 'potwierdzone') confirmedCount++;
+          else if (it.status === 'orientacyjne') indicativeCount++;
+          else if (it.status === 'historyczne') historicalCount++;
+        });
+      }
+
+      const merged = {
+        _lastUpdated: data.updatedAt || null,
+        sources: sourcesObj,
+        confirmedCount: confirmedCount,
+        indicativeCount: indicativeCount,
+        historicalCount: historicalCount,
+        status: 'OK'
+      };
 
       if (statusEl) {
         statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (merged._lastUpdated ? new Date(merged._lastUpdated).toLocaleString('pl-PL') : '—') + ' | Status: ' + merged.status;
@@ -3671,7 +3650,7 @@ function divRefreshDiagnostics() {
     .catch(err => {
       console.warn('Błąd diagnostyki:', err.message);
       if (statusEl) statusEl.textContent = '❌ Błąd diagnostyki: ' + err.message;
-      if (listEl) listEl.innerHTML = '<div style="color:var(--red)">Brak dostępu do diagnostyki z Firebase.</div>';
+      if (listEl) listEl.innerHTML = '<div style="color:var(--red)">Brak dostępu do diagnostyki z data/dividends.json.</div>';
     });
 }
 
