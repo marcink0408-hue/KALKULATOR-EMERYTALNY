@@ -3344,7 +3344,7 @@ function divRefreshCalendar() {
       const sourceUrl = data._sourceUrl || '';
       const updated = window.divCalendarLastUpdate ? new Date(window.divCalendarLastUpdate).toLocaleString('pl-PL') : '—';
       if (statusEl) {
-        statusEl.textContent = '✅ Kalendarz: ' + events.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
+        statusEl.textContent = '✅ Kalendarz: ' + cleanedEvents.length + ' wydarzeń' + (window.divCalendarLastUpdate ? ' (akt.: ' + updated + ')' : '');
         statusEl.style.color = 'var(--green)';
       }
       if (sourceBadge) {
@@ -3598,17 +3598,50 @@ function divRefreshDiagnostics() {
   const statusEl = $('divDiagnosticsStatus');
   const listEl = $('divDiagnosticsList');
   if (statusEl) statusEl.textContent = 'Ładowanie diagnostyki źródeł…';
-  const fbStatusPath = '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json';
-  const url = window.FB_DB_URL + fbStatusPath;
-  fetch(url, { headers: { 'Accept': 'application/json' } })
-    .then(async res => {
-      if (res.status === 401) throw new Error('401_UNAUTHORIZED');
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
-    })
-    .then(data => {
-      if (statusEl) statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (data && data._lastUpdated ? new Date(data._lastUpdated).toLocaleString('pl-PL') : '—');
-      if (listEl) listEl.innerHTML = divRenderDiagnostics(data || {});
+  const paths = [
+    '/kalkulator_emerytalny_kalendarz_dywidendowy_status.json',
+    '/kalkulator_emerytalny_kalendarz_dywidendowy_status_usa.json'
+  ];
+
+  Promise.all(paths.map(p =>
+    fetch(window.FB_DB_URL + p, { headers: { 'Accept': 'application/json' } })
+      .then(async res => {
+        if (res.status === 401) return { _error: 401, path: p };
+        if (!res.ok) return { _error: res.status, path: p };
+        return await res.json();
+      })
+      .catch(e => ({ _error: 'network', _message: e.message, path: p }))
+  ))
+    .then(results => {
+      const merged = { _lastUpdated: null, sources: {}, confirmedCount: 0, indicativeCount: 0, historicalCount: 0, status: 'BRAK DANYCH' };
+      let anyOk = false;
+      let anyError = false;
+
+      results.forEach(r => {
+        if (r._error) {
+          anyError = true;
+          console.warn('Diagnostyka błąd ścieżki ' + r.path + ': ' + (r._message || r._error));
+          return;
+        }
+        if (!r || typeof r !== 'object') return;
+        if (r._lastUpdated && (!merged._lastUpdated || r._lastUpdated > merged._lastUpdated)) {
+          merged._lastUpdated = r._lastUpdated;
+        }
+        if (r.sources) {
+          Object.keys(r.sources).forEach(k => {
+            merged.sources[k] = r.sources[k];
+          });
+        }
+        if (r.confirmedCount != null) merged.confirmedCount += r.confirmedCount;
+        if (r.indicativeCount != null) merged.indicativeCount += r.indicativeCount;
+        if (r.historicalCount != null) merged.historicalCount += r.historicalCount;
+        if (r.status === 'OK') anyOk = true;
+      });
+
+      merged.status = anyOk ? 'OK' : (anyError ? 'BŁĄD' : 'BRAK DANYCH');
+
+      if (statusEl) statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (merged._lastUpdated ? new Date(merged._lastUpdated).toLocaleString('pl-PL') : '—');
+      if (listEl) listEl.innerHTML = divRenderDiagnostics(merged);
     })
     .catch(err => {
       console.warn('Błąd diagnostyki:', err.message);
