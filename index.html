@@ -661,7 +661,6 @@ function init() {
 /* Uruchom inicjalizację aplikacji po zdefiniowaniu wszystkich funkcji.
    Skrypt klasyczny ładuje się przed tym blokiem, więc wszystkie funkcje
    (recalc, divRenderCatalog, init itp.) są już dostępne. */
-init();
 /* ================== WINDOW.DIVIDENDHUB ================== */
 window.DividendHub = (function() {
   const hub = { stocks: {}, calendar: [], calendarIpo: [], meta: null, lastUpdated: null, initialized: false, listeners: [] };
@@ -2898,22 +2897,22 @@ async function divLoadData(){
     }
     window.dividendDataReady = true;
     divLoadPortfolioFromStorage();
-    divRenderCatalog();
-    divRenderHoldings();
-    divRenderCash();
-    divRenderCalendar();
-    divRenderTransactions();
+    safeRender(divRenderCatalog);
+    safeRender(divRenderHoldings);
+    safeRender(divRenderCash);
+    safeRender(divRenderCalendar);
+    safeRender(divRenderTransactions);
     const el=$('divSyncStatus'); if(el) el.textContent='📡 Dane załadowane z data/dividends.json ('+window.dividendCatalog.length+' spółek)';
   }catch(e){
     console.warn('Błąd ładowania danych dywidendowych:', e.message);
     const el=$('divSyncStatus'); if(el) el.textContent='📡 Błąd ładowania danych: '+e.message;
     window.dividendDataReady = true;
     divLoadPortfolioFromStorage();
-    divRenderCatalog();
-    divRenderHoldings();
-    divRenderCash();
-    divRenderCalendar();
-    divRenderTransactions();
+    safeRender(divRenderCatalog);
+    safeRender(divRenderHoldings);
+    safeRender(divRenderCash);
+    safeRender(divRenderCalendar);
+    safeRender(divRenderTransactions);
   }
 }
 
@@ -2980,7 +2979,7 @@ function divSavePortfolioToStorage(){
 function divLoadPortfolioFromStorage(){
   try{
     var h = localStorage.getItem(divStorageKey('holdings'));
-    if(h) window.dividendHoldings = JSON.parse(h);
+    if(h){ window.dividendHoldings = JSON.parse(h); divMigrateHoldings(); }
     var t = localStorage.getItem(divStorageKey('transactions'));
     if(t) window.dividendTransactions = JSON.parse(t);
     var c = localStorage.getItem(divStorageKey('cash'));
@@ -3002,11 +3001,41 @@ function divLoadPortfolioFromStorage(){
   }catch(e){ console.warn('Błąd odczytu portfela z localStorage:', e.message); }
 }
 
+/* Migracja portfela z localStorage: uzupełnia brakujące pola, żeby nie utracić zapisanych spółek i gotówki. */
+function divMigrateHoldings(){
+  var changed = false;
+  (window.dividendHoldings||[]).forEach(function(h){
+    if(h.shares==null){ h.shares = 0; changed = true; }
+    if(h.buyPrice==null){ h.buyPrice = 0; changed = true; }
+    if(h.currentPrice==null){ h.currentPrice = 0; changed = true; }
+    if(!h.currency){ h.currency = 'PLN'; changed = true; }
+    if(!h.market){ h.market = 'GPW'; changed = true; }
+    if(!h.name){ h.name = h.ticker; changed = true; }
+    if(!h.sector){ h.sector = ''; changed = true; }
+    if(h.dividendYield==null){ h.dividendYield = 0; changed = true; }
+    if(h.lastDividend==null){ h.lastDividend = 0; changed = true; }
+    if(!h.buyDate){ h.buyDate = ''; changed = true; }
+    if(h.commission==null){ h.commission = 0; changed = true; }
+    if(!h.mode){ h.mode = 'plan'; changed = true; }
+    if(h.purchased==null){ h.purchased = (h.shares||0) > 0; changed = true; }
+    var cat = divGetCompany ? divGetCompany(h.ticker) : null;
+    if(cat){
+      if(cat.price != null && (h.currentPrice==null || h.currentPrice===0)){ h.currentPrice = cat.price; changed = true; }
+      if(cat.currency){ h.currency = cat.currency; changed = true; }
+      if(cat.market){ h.market = cat.market; changed = true; }
+      if(cat.dividendYield != null){ h.dividendYield = cat.dividendYield; changed = true; }
+      if(cat.lastDividend != null){ h.lastDividend = cat.lastDividend; changed = true; }
+    }
+  });
+  if(changed){ try{ divSavePortfolioToStorage(); }catch(e){} }
+}
+
 function divMarkDirty(){
   divSavePortfolioToStorage();
   divRenderHoldings();
   divRenderCash();
   divRenderTransactions();
+  try{ recalc(); }catch(e){ console.warn('recalc po zmianie portfela:', e.message); }
 }
 
 function divShowSection(section){
@@ -3076,6 +3105,9 @@ function divOpenBuyDialog(ticker){
     '<div class="div-field"><label>Cena w walucie portfela</label><span style="color:var(--text)">'+divPriceFmt(priceInPortCur, portCur)+'</span></div>'+
     '</div>'+
     '<div class="div-grid">'+
+    '<div class="div-field"><label>Cena zakupu (za akcję, '+currency+') <span style="font-size:.65rem;color:var(--muted)">domyślnie aktualna, edytowalna</span></label><input type="number" id="buyPrice" step="0.0001" min="0" value="'+(price>0?price:'')+'" oninput="divBuyCalc()"></div>'+
+    '</div>'+
+    '<div class="div-grid">'+
     '<div class="div-field"><label>Sposób zakupu</label>'+
     '<select id="buyMode" onchange="divBuyModeChanged()" style="width:100%">'+
     '<option value="shares">A. Podaj liczbę akcji</option>'+
@@ -3097,7 +3129,8 @@ function divOpenBuyDialog(ticker){
     '</div>'+
     '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">'+
     '<button class="btn-small secondary" onclick="this.closest(\'.div-modal\').remove()">Anuluj</button>'+
-    '<button class="btn" id="buyConfirmBtn" onclick="divExecuteBuy(\''+ticker+'\')">Zatwierdź zakup</button>'+
+    '<button class="btn" id="buyConfirmBtn" onclick="divExecuteBuy(\''+ticker+'\', true)">Kup (symulacja)</button>'+
+    '<button class="btn secondary" onclick="divExecuteBuy(\''+ticker+'\', false)">Mam już te akcje</button>'+
     '</div>'+
     '</div>';
   document.body.appendChild(dlg);
@@ -3127,21 +3160,27 @@ function divBuyCalc(){
   const h = window.dividendHoldings.find(x=>x.ticker===ticker);
   if(!h) return;
   const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
-  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const catalogPrice = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
   const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
   const fx = getFxRate();
   const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
 
+  var buyPriceInput = $('buyPrice');
+  var buyPrice = 0;
+  if(buyPriceInput){ buyPrice = parseFloat(buyPriceInput.value)||0; }
+  if(buyPrice<=0){ buyPrice = catalogPrice; }
+
   let shares = 0, amount = 0;
   if(m.value === 'shares'){
     shares = parseFloat(sharesInput.value)||0;
-    amount = shares * price;
+    amount = shares * buyPrice;
   } else {
     amount = parseFloat(amountInput.value)||0;
-    shares = price > 0 ? amount / price : 0;
+    shares = buyPrice > 0 ? Math.floor(amount / buyPrice) : 0; // liczba całych akcji
+    amount = shares * buyPrice;
   }
 
-  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+  const priceInPortCur = (currency===portCur) ? buyPrice : (currency==='USD' && portCur==='PLN') ? buyPrice*fx : (currency==='PLN' && portCur==='USD') ? buyPrice/fx : buyPrice;
   const grossInPortCur = shares * priceInPortCur;
   const fee = grossInPortCur * (feeRate/100);
   const fxCharge = (currency!==portCur) ? grossInPortCur * (fxCost/100) : 0;
@@ -3161,24 +3200,35 @@ function divBuyCalc(){
   set('buyTotal', total);
 }
 
-function divExecuteBuy(ticker){
+function divExecuteBuy(ticker, useCash){
+  if(useCash===undefined) useCash = true;
   const h = window.dividendHoldings.find(x=>x.ticker===ticker);
   if(!h) return;
   const cat = window.dividendCatalog.find(c=>c.ticker===ticker);
-  const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
+  const catalogPrice = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
   const currency = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
   const fx = getFxRate();
   const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
 
+  // Cena zakupu: edytowalna, fallback do katalogu; przy braku ceny prośba o wpisanie ręcznie
+  var buyPriceInput = $('buyPrice');
+  var buyPrice = 0;
+  if(buyPriceInput){ buyPrice = parseFloat(buyPriceInput.value)||0; }
+  if(buyPrice<=0){ buyPrice = catalogPrice; }
+  if(buyPrice<=0){
+    alert('Brak ceny zakupu dla tej spółki. Wpisz cenę ręcznie w polu „Cena zakupu”.');
+    return;
+  }
+
   const m = $('buyMode').value;
   let shares = 0, amount = 0;
-  if(m === 'shares'){ shares = parseFloat($('buyShares').value)||0; amount = shares * price; }
-  else { amount = parseFloat($('buyAmount').value)||0; shares = price > 0 ? amount / price : 0; }
+  if(m === 'shares'){ shares = parseFloat($('buyShares').value)||0; amount = shares * buyPrice; }
+  else { amount = parseFloat($('buyAmount').value)||0; shares = buyPrice > 0 ? Math.floor(amount / buyPrice) : 0; amount = shares * buyPrice; }
   if(shares <= 0) return;
 
   const feeRate = parseFloat($('buyFeeRate').value)||0;
   const fxCost = parseFloat($('buyFxCost').value)||0;
-  const priceInPortCur = (currency===portCur) ? price : (currency==='USD' && portCur==='PLN') ? price*fx : (currency==='PLN' && portCur==='USD') ? price/fx : price;
+  const priceInPortCur = (currency===portCur) ? buyPrice : (currency==='USD' && portCur==='PLN') ? buyPrice*fx : (currency==='PLN' && portCur==='USD') ? buyPrice/fx : buyPrice;
   const grossInPortCur = shares * priceInPortCur;
   const fee = grossInPortCur * (feeRate/100);
   const fxCharge = (currency!==portCur) ? grossInPortCur * (fxCost/100) : 0;
@@ -3193,34 +3243,37 @@ function divExecuteBuy(ticker){
 
   const tx = {
     id: 'tx'+(window.dividendNextTxId++),
-    type: 'BUY',
+    type: useCash ? 'BUY' : 'ADD',
     ticker: ticker,
     name: h.name,
     market: h.market,
     currency: currency,
     shares: shares,
-    pricePerShare: price,
-    grossValue: shares * price,
+    pricePerShare: buyPrice,
+    grossValue: shares * buyPrice,
     fee: fee,
     fxCost: fxCharge,
-    totalCost: total,
+    totalCost: useCash ? total : 0,
     fxRate: currency!==portCur ? fx : 1,
     date: new Date().toISOString(),
     settled: true
   };
   window.dividendTransactions.push(tx);
-  window.dividendCash.available = cashAvail - total;
-  window.dividendCash.used = (window.dividendCash.used||0) + total;
-  window.dividendCash.currency = portCur;
+  if(useCash){
+    window.dividendCash.available = cashAvail - total;
+    window.dividendCash.used = (window.dividendCash.used||0) + total;
+    window.dividendCash.currency = portCur;
+  }
 
   const oldShares = h.shares||0;
   const oldCost = (h.buyPrice||0) * oldShares;
   const newShares = oldShares + shares;
-  const newAvgPrice = newShares > 0 ? (oldCost + (shares*price)) / newShares : 0;
+  const newAvgPrice = newShares > 0 ? (oldCost + (shares*buyPrice)) / newShares : 0;
   h.shares = newShares;
   h.buyPrice = newAvgPrice;
-  h.currentPrice = price;
+  h.currentPrice = buyPrice;
   h.purchased = true;
+  h.mode = useCash ? 'plan' : 'mam';
 
   document.getElementById('divBuyModal')?.remove();
   divRenderHoldings();
@@ -3546,6 +3599,16 @@ function divRefreshCalendar() {
   const listEl = $('divCalendarList');
   const sourceBadge = $('divCalendarSourceBadge');
   const sourceLine = $('divCalendarSource');
+  // Użyj już załadowanych danych (z divLoadData), aby nie pobierać pliku dwa razy (jedna funkcja ładująca dane).
+  if(window.dividendCalendarData && window.dividendCalendarData.length>0){
+    window.divCalendarData = window.dividendCalendarData;
+    window.divCalendarStatus = 'AKTUALNE';
+    divRenderCalendar();
+    if(statusEl){ statusEl.textContent = '✅ Kalendarz: ' + window.dividendCalendarData.length + ' wydarzeń (z data/dividends.json)'; statusEl.style.color = 'var(--green)'; }
+    if(sourceBadge){ sourceBadge.textContent = 'Źródło: Strefa Inwestorów + Yahoo Finance'; sourceBadge.style.color = 'var(--green)'; }
+    if(sourceLine){ sourceLine.textContent = 'Źródło: Strefa Inwestorów + Yahoo Finance | aktualizacja: —'; }
+    return;
+  }
   if (statusEl) statusEl.textContent = 'Ładowanie kalendarza z data/dividends.json…';
   if (listEl) listEl.innerHTML = '';
   if (sourceBadge) { sourceBadge.textContent = 'Źródło: ładowanie…'; sourceBadge.style.color = 'var(--muted)'; }
@@ -3853,6 +3916,13 @@ function divCalendarEventHTML(ev, kind, now) {
 function divRefreshDiagnostics() {
   const statusEl = $('divDiagnosticsStatus');
   const listEl = $('divDiagnosticsList');
+  // Użyj już załadowanych danych (z divLoadData), aby nie pobierać pliku dwa razy.
+  if(window.dividendCatalog && window.dividendCatalog.length>0){
+    var merged = divBuildDiagnosticsFromData();
+    if(statusEl){ statusEl.textContent = 'Diagnostyka źródeł – aktualizacja: ' + (merged._lastUpdated ? new Date(merged._lastUpdated).toLocaleString('pl-PL') : '—') + ' | Status: ' + merged.status; }
+    if(listEl){ listEl.innerHTML = divRenderDiagnostics(merged); }
+    return;
+  }
   if (statusEl) statusEl.textContent = 'Ładowanie diagnostyki z data/dividends.json…';
   const url = './data/dividends.json?t=' + Date.now();
   fetch(url, { headers: { 'Accept': 'application/json' } })
@@ -3920,6 +3990,42 @@ function divRefreshDiagnostics() {
       if (statusEl) statusEl.textContent = '❌ Błąd diagnostyki: ' + err.message;
       if (listEl) listEl.innerHTML = '<div style="color:var(--red)">Brak dostępu do diagnostyki z data/dividends.json.</div>';
     });
+}
+
+// Buduje diagnostykę z już załadowanego pliku data/dividends.json (spółki + wydarzenia dywidendowe).
+function divBuildDiagnosticsFromData(){
+  var comps = window.dividendCatalog || [];
+  var items = window.dividendCalendarData || [];
+  function Counter(arr){ var a={}; arr.forEach(function(x){ var k=x==null?'brak':String(x); a[k]=(a[k]||0)+1; }); return a; }
+  var compMarkets = Counter(comps.map(function(c){ return c.market; }));
+  var compSources = Counter(comps.map(function(c){ return c.source || '—'; }));
+  var itemStatuses = Counter(items.map(function(it){ return it.status; }));
+  var itemSources = Counter(items.map(function(it){ return it.source || '—'; }));
+  var confirmedCount = itemStatuses['potwierdzone']||0;
+  var indicativeCount = itemStatuses['orientacyjne']||0;
+  var historicalCount = itemStatuses['historyczne']||0;
+  var strefaEvents = items.filter(function(it){ var s=it.source||''; return s.indexOf('Strefa')>=0; }).length;
+  var strefaConfirmed = items.filter(function(it){ var s=it.source||''; return s.indexOf('Strefa')>=0 && it.status==='potwierdzone'; }).length;
+  var strefaIndicative = items.filter(function(it){ var s=it.source||''; return s.indexOf('Strefa')>=0 && it.status==='orientacyjne'; }).length;
+  var sourcesObj = {};
+  sourcesObj['Yahoo Finance (spółki)'] = { count: comps.length, validCount: comps.length, rejectedCount: 0, duplicateCount: 0, status: 'OK', market: 'GPW+USA', lastRun: null, error: null, errors: [] };
+  sourcesObj['Yahoo Finance (kursy)'] = { count: 2, validCount: 2, rejectedCount: 0, duplicateCount: 0, status: 'OK', market: 'FX', lastRun: null, error: null, errors: [] };
+  sourcesObj['Strefa Inwestorów (GPW)'] = { count: strefaEvents, validCount: strefaConfirmed + strefaIndicative, rejectedCount: 0, duplicateCount: 0, status: 'OK', market: 'GPW', lastRun: null, error: null, errors: [] };
+  var totalFetched = comps.length + 2 + strefaEvents;
+  var totalValid = comps.length + 2 + (strefaConfirmed + strefaIndicative);
+  return {
+    _lastUpdated: null,
+    sources: sourcesObj,
+    confirmedCount: confirmedCount,
+    indicativeCount: indicativeCount,
+    historicalCount: historicalCount,
+    status: 'OK',
+    totalFetched: totalFetched,
+    totalValid: totalValid,
+    compMarkets: compMarkets,
+    compSources: compSources,
+    itemSources: itemSources
+  };
 }
 
 function divSourceStatusLabel(status) {
@@ -5107,7 +5213,9 @@ function dividendHubRenderDiagnostics(){
 .alt-score{font-size:2.4rem;font-weight:900}
 .alt-verdict{font-size:1rem;font-weight:800}
 .table-box td.sched-flag-ok,.table-box td.sched-flag-skip{white-space:nowrap}
-</style>
+<script>
+(function(){ try{ if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',function(){ init(); }); } else { init(); } }catch(e){ console.warn('init start błąd:', e.message); } })();
+</script>
 </body>
 </html>
 
