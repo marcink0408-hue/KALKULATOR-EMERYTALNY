@@ -175,22 +175,64 @@ function applyMarketDataToCatalog() {
     if (!md) return;
     if (md.price != null) { c.price = md.price; updated++; }
     if (md.currency) c.currency = md.currency;
-    if (md.dividendYield != null) c.dividendYield = md.dividendYield;
-    else if (md.annualDividendSum != null && md.price && md.price > 0 && md.annualDividendSum > 0) {
-      // Fallback: wylicz stopę z rocznej sumy dywidend i ceny
-      c.dividendYield = md.annualDividendSum / md.price;
+    if (md.dividendYield != null) {
+      const y = Number(md.dividendYield);
+      // Firebase przechowuje stopę jako procent (np. 3.5 = 3.5%).
+      // Odrzucaj absurdalne wartości (>100% lub <0) jako błędy danych.
+      if (isFinite(y) && y >= 0 && y <= 100) {
+        c.dividendYield = y;
+      }
+    } else if (md.annualDividendSum != null && md.price && md.price > 0 && md.annualDividendSum > 0) {
+      // Fallback: wylicz stopę z rocznej sumy dywidend i ceny (wynik w %)
+      const calcYield = (md.annualDividendSum / md.price) * 100;
+      if (isFinite(calcYield) && calcYield >= 0 && calcYield <= 100) {
+        c.dividendYield = calcYield;
+      }
     }
     if (md.lastDividend != null) c.lastDividend = md.lastDividend;
     if (md.dividendHistory) {
       c.dividendHistory = md.dividendHistory;
-      // Liczba lat z wypłatami = liczba różnych lat kalendarzowych w historii
+      // Oblicz lata z wypłatami, pierwsze i ostatnie rok wypłaty
       const years = new Set();
+      const amountsByYear = {};
       for (const d of md.dividendHistory) {
-        if (d.date) years.add(new Date(d.date).getFullYear());
+        if (d.date) {
+          const y = new Date(d.date).getFullYear();
+          years.add(y);
+          if (!amountsByYear[y]) amountsByYear[y] = 0;
+          amountsByYear[y] += Number(d.amount || 0);
+        }
       }
-      c.consecutiveYears = years.size;
-      c.firstDividendYear = years.size > 0 ? Math.min(...years) : null;
-      c.lastDividendYear = years.size > 0 ? Math.max(...years) : null;
+      const sortedYears = [...years].sort((a,b) => a - b);
+      c.dividendYears = years.size;           // liczba kalendarzy z wypłatą
+      c.firstDividendYear = sortedYears.length > 0 ? sortedYears[0] : null;
+      c.lastDividendYear = sortedYears.length > 0 ? sortedYears[sortedYears.length-1] : null;
+
+      // Kolejne lata z wypłatą (bez przerw w kalendarzu)
+      let consecutivePay = 0;
+      let expectedYear = sortedYears.length > 0 ? sortedYears[0] : null;
+      for (const y of sortedYears) {
+        if (y === expectedYear) { consecutivePay++; expectedYear++; }
+        else break;
+      }
+      c.consecutiveYearsPay = consecutivePay;
+
+      // Kolejne lata podwyżek dywidendy (porównaj sumę roczną z poprzednim rokiem)
+      let consecutiveGrowth = 0;
+      let prevYearSum = null;
+      let expectedGrowthYear = sortedYears.length > 0 ? sortedYears[0] : null;
+      for (const y of sortedYears) {
+        if (y === expectedGrowthYear) {
+          const curSum = amountsByYear[y] || 0;
+          if (prevYearSum !== null && curSum > prevYearSum) consecutiveGrowth++;
+          else if (prevYearSum !== null && curSum <= prevYearSum) break;
+          prevYearSum = curSum;
+          expectedGrowthYear++;
+        } else break;
+      }
+      c.consecutiveYearsGrowth = consecutiveGrowth;
+
+      c.consecutiveYears = consecutivePay; // domyślnie dla wyświetlania
     }
     if (md.annualDividendSum != null) c.annualDividendSum = md.annualDividendSum;
     if (md.dividendGrowth != null) c.dividendGrowth = md.dividendGrowth;
@@ -3262,10 +3304,40 @@ function divRefreshCalendar() {
         if (listEl) listEl.innerHTML = '<div style="color:var(--muted);font-style:italic">Brak wydarzeń dywidendowych.</div>';
         return;
       }
-      const events = Object.keys(data)
+      const rawEvents = Object.keys(data)
         .filter(key => !key.startsWith('_'))
         .map(key => ({ id: key, ...data[key] }));
-      window.divCalendarData = events;
+
+      // Walidacja: usuń rekordy bez tickera lub nazwy
+      const validEvents = rawEvents.filter(ev => {
+        const ticker = String(ev.ticker || '').trim();
+        const name = String(ev.name || '').trim();
+        return ticker && ticker !== '—' && name && name !== '—';
+      });
+
+      // Usuń duplikaty: ten sam ticker + ta sama data ex-dividend
+      const seen = new Set();
+      const uniqueEvents = validEvents.filter(ev => {
+        const exDate = ev.exDividendDate || ev.recordDate_parsed || ev.lastPurchaseDate_parsed || ev.estimatedPurchaseDate || '';
+        const key = String(ev.ticker || '') + '|' + String(exDate);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      // Nie przypisuj historycznych dat wypłaty do przyszłych wydarzeń
+      const now = divCalendarToday();
+      const cleanedEvents = uniqueEvents.map(ev => {
+        const cleaned = { ...ev };
+        // Jeśli data wypłaty jest w przeszłości, a brak daty ex-dividend/zakupu, oznacz jako historyczną
+        if (ev.paymentDate_parsed && ev.paymentDate_parsed < now && !ev.exDividendDate && !ev.lastPurchaseDate_parsed && !ev.estimatedPurchaseDate) {
+          cleaned.historicalRecord = true;
+          cleaned.type = ev.type || 'HISTORYCZNA';
+        }
+        return cleaned;
+      });
+
+      window.divCalendarData = cleanedEvents;
       window.divCalendarLastUpdate = data._lastUpdated || null;
       window.divCalendarStatus = 'AKTUALNE';
       const source = data._source || 'nieznane';
@@ -3329,6 +3401,23 @@ function divFilterCalendar(filter) {
   });
   divRenderCalendar();
 }
+function calcBuyDateForEvent(ev) {
+  const exDate = ev.exDividendDate || null;
+  const market = ev.market || 'GPW';
+  const sessionsBack = (market === 'USA') ? 1 : 2;
+  if (!exDate) return '';
+  const ex = new Date(exDate + 'T00:00:00Z');
+  if (isNaN(ex.getTime())) return '';
+  let d = new Date(ex.getTime());
+  let added = 0;
+  while (added < sessionsBack) {
+    d = new Date(d.getTime() - 24 * 60 * 60 * 1000);
+    const day = d.getUTCDay();
+    if (day !== 0 && day !== 6) added++;
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 function divRenderCalendar() {
   const listEl = $('divCalendarList');
   if (!listEl) return;
@@ -3346,20 +3435,39 @@ function divRenderCalendar() {
     if (filter === 'gpw' && String(ev.market || 'GPW') !== 'GPW') return;
     if (filter === 'usa' && String(ev.market || 'GPW') !== 'USA') return;
     const type = ev.type || 'ORIENTACYJNE';
-    const isFuture = (ev.lastPurchaseDate_parsed || ev.estimatedPurchaseDate || ev.recordDate_parsed || '') >= now;
-    if (filter === 'confirmed' && type !== 'POTWIERDZONE') return;
-    if (filter === 'announced' && type !== 'OGŁOSZONA') return;
-    if (filter === 'indicative' && type !== 'ORIENTACYJNE') return;
-    if (filter === 'history' && isFuture) return;
-    if (type === 'POTWIERDZONE') confirmed.push(ev);
-    else if (type === 'OGŁOSZONA') announced.push(ev);
-    else if (type === 'ORIENTACYJNE') indicative.push(ev);
-    else history.push(ev);
+  // Wyznacz datę zakupu dla określenia czy wydarzenie jest w przyszłości czy historii
+  const exDate = ev.exDividendDate || null;
+  const market = ev.market || 'GPW';
+  const sessionsBack = (market === 'USA') ? 1 : 2;
+  let calcBuyDateStr = '';
+  if (exDate) {
+    const ex = new Date(exDate + 'T00:00:00Z');
+    if (!isNaN(ex.getTime())) {
+      let d = new Date(ex.getTime());
+      let added = 0;
+      while (added < sessionsBack) {
+        d = new Date(d.getTime() - 24 * 60 * 60 * 1000);
+        const day = d.getUTCDay();
+        if (day !== 0 && day !== 6) added++;
+      }
+      calcBuyDateStr = d.toISOString().slice(0, 10);
+    }
+  }
+  const eventDate = ev.lastPurchaseDate_parsed || calcBuyDateStr || ev.estimatedPurchaseDate || ev.recordDate_parsed || '';
+  const isFuture = eventDate >= now;
+  if (filter === 'confirmed' && type !== 'POTWIERDZONE') return;
+  if (filter === 'announced' && type !== 'OGŁOSZONA') return;
+  if (filter === 'indicative' && type !== 'ORIENTACYJNE') return;
+  if (filter === 'history' && isFuture) return;
+  if (type === 'POTWIERDZONE') confirmed.push(ev);
+  else if (type === 'OGŁOSZONA') announced.push(ev);
+  else if (type === 'ORIENTACYJNE') indicative.push(ev);
+  else history.push(ev);
   });
-  confirmed.sort((a,b)=>String(a.lastPurchaseDate_parsed||'').localeCompare(String(b.lastPurchaseDate_parsed||'')));
-  announced.sort((a,b)=>String(a.recordDate_parsed||'').localeCompare(String(b.recordDate_parsed||'')));
-  indicative.sort((a,b)=>String(a.estimatedPurchaseDate||'').localeCompare(String(b.estimatedPurchaseDate||'')));
-  history.sort((a,b)=>String(b.lastPurchaseDate_parsed||b.recordDate_parsed||'').localeCompare(String(a.lastPurchaseDate_parsed||a.recordDate_parsed||'')));
+  confirmed.sort((a,b)=>String(a.lastPurchaseDate_parsed||calcBuyDateForEvent(a)||'').localeCompare(String(b.lastPurchaseDate_parsed||calcBuyDateForEvent(b)||'')));
+  announced.sort((a,b)=>String(a.recordDate_parsed||calcBuyDateForEvent(a)||'').localeCompare(String(b.recordDate_parsed||calcBuyDateForEvent(b)||'')));
+  indicative.sort((a,b)=>String(a.estimatedPurchaseDate||calcBuyDateForEvent(a)||'').localeCompare(String(b.estimatedPurchaseDate||calcBuyDateForEvent(b)||'')));
+  history.sort((a,b)=>String(b.lastPurchaseDate_parsed||calcBuyDateForEvent(b)||b.recordDate_parsed||'').localeCompare(String(a.lastPurchaseDate_parsed||calcBuyDateForEvent(a)||a.recordDate_parsed||'')));
   let html = '';
   if (confirmed.length > 0) {
     html += '<div style="background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);border-radius:8px;padding:10px;margin-bottom:10px">';
@@ -3411,20 +3519,46 @@ function divCalendarEventHTML(ev, kind, now) {
   let purchaseLabel = 'Ostatni dzień zakupu';
   let purchaseTxt = 'Termin nieustalony';
   let days = null;
+
+  // Oblicz lastBuyDate na podstawie exDividendDate z uwzględnieniem cyklu rozliczeniowego rynku
+  // GPW: T+2 (kupno na 2 sesje przed ex-date), USA: T+1 (kupno na 1 sesję przed ex-date)
+  function calcLastBuyDate(exDateStr, market) {
+    if (!exDateStr) return null;
+    const ex = new Date(exDateStr + 'T00:00:00Z');
+    if (isNaN(ex.getTime())) return null;
+    const sessionsBack = (market === 'USA') ? 1 : 2; // USA: T+1, GPW: T+2
+    let d = new Date(ex.getTime());
+    let added = 0;
+    while (added < sessionsBack) {
+      d = new Date(d.getTime() - 24 * 60 * 60 * 1000);
+      const day = d.getUTCDay();
+      if (day !== 0 && day !== 6) added++; // pomiń weekendy
+    }
+    return d.toISOString().slice(0, 10);
+  }
+
+  // Ustal datę zakupu na podstawie ex-dividend date, nigdy z daty wypłaty
+  const exDate = ev.exDividendDate || null;
+  const calcBuyDate = exDate ? calcLastBuyDate(exDate, market) : null;
+
   if (kind === 'confirmed' && ev.lastPurchaseDate_parsed) {
     purchaseDate = ev.lastPurchaseDate_parsed;
-    purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
-  } else if (kind === 'indicative' && ev.estimatedPurchaseDate) {
-    purchaseDate = ev.estimatedPurchaseDate;
-    purchaseLabel = 'Szacowana data zakupu';
     purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
   } else if (kind === 'announced' && ev.lastPurchaseDate_parsed) {
     purchaseDate = ev.lastPurchaseDate_parsed;
     purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
-  } else if (ev.recordDate_parsed) {
-    purchaseDate = ev.recordDate_parsed;
-    purchaseTxt = divFormatDateYMD(purchaseDate) + ' (dzień dywidendy, zakup do ustalenia)';
+  } else if (kind === 'indicative' && calcBuyDate) {
+    purchaseDate = calcBuyDate;
+    purchaseLabel = 'Szacowana data zakupu';
+    purchaseTxt = divFormatDateYMD(purchaseDate) + ' (szacunek) ' + (divDaysBetween(now, purchaseDate) != null ? '(' + divDaysBetween(now, purchaseDate) + ' dni)' : '');
+  } else if (calcBuyDate) {
+    purchaseDate = calcBuyDate;
+    purchaseTxt = divFormatDateYMD(purchaseDate) + (divDaysBetween(now, purchaseDate) != null ? ' (' + divDaysBetween(now, purchaseDate) + ' dni do terminu)' : '');
+  } else if (ev.recordDate_parsed && !exDate) {
+    // Tylko record date bez ex-date – nie można wyznaczyć pewnej daty zakupu
+    purchaseTxt = 'Termin nieustalony (brak daty ex-dividend)';
   }
+
   if (purchaseDate) days = divDaysBetween(now, purchaseDate);
   let paymentStr = '—';
   if (ev.paymentDate_parsed) paymentStr = divFormatDateYMD(ev.paymentDate_parsed);
@@ -3448,7 +3582,9 @@ function divCalendarEventHTML(ev, kind, now) {
   html += '<div><strong>Kwota:</strong> ' + amountTxt + '</div>';
   html += '<div><strong>Stopa:</strong> ' + yieldVal + '</div>';
   html += '</div>';
-  if (ev.recordDate_parsed) {
+  if (ev.exDividendDate) {
+    html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Ex-dividend: ' + divFormatDateYMD(ev.exDividendDate) + ' | Źródło: ' + sourceTxt + '</div>';
+  } else if (ev.recordDate_parsed) {
     html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Dzień dywidendy: ' + divFormatDateYMD(ev.recordDate_parsed) + ' | Źródło: ' + sourceTxt + '</div>';
   } else {
     html += '<div style="font-size:.64rem;color:var(--muted);margin-top:4px;border-top:1px solid var(--border);padding-top:4px">Źródło: ' + sourceTxt + '</div>';
@@ -3502,7 +3638,7 @@ function divRenderDiagnostics(status) {
   if (keys.length === 0) {
     return '<div style="color:var(--muted);font-style:italic">Brak danych diagnostycznych źródeł.</div>';
   }
-  let html = '<table class="div-table"><thead><tr><th>Źródło</th><th>Rynek</th><th>Status</th><th>Ostatnia aktualizacja</th><th>Wydarzenia</th><th>Błędy</th><th>Uwagi</th></tr></thead><tbody>';
+  let html = '<table class="div-table"><thead><tr><th>Źródło</th><th>Rynek</th><th>Status techniczny</th><th>Status jakości</th><th>Ostatnia aktualizacja</th><th>Pobrane</th><th>Poprawne</th><th>Odrzucone</th><th>Duplikaty</th><th>Uwagi</th></tr></thead><tbody>';
   keys.forEach(src => {
     const s = sources[src] || {};
     const lastRun = s.lastRun ? new Date(s.lastRun).toLocaleString('pl-PL') : '—';
@@ -3511,16 +3647,41 @@ function divRenderDiagnostics(status) {
     html += '<tr>';
     html += '<td style="text-align:left"><strong>' + src + '</strong></td>';
     html += '<td>' + (s.market || 'GPW+USA') + '</td>';
-    html += '<td>' + divSourceStatusLabel(s.status || 'BRAK DANYCH') + '</td>';
+    const techStatus = s.status || 'BRAK DANYCH';
+    let qualityStatus, qualityClass;
+    if ((techStatus === 'OK' || techStatus === 'DZIAŁA') && s.validCount != null && s.validCount > 0) {
+      qualityStatus = 'DANE POPRAWNE'; qualityClass = 'badge-ok';
+    } else if (techStatus === 'OK' || techStatus === 'DZIAŁA') {
+      qualityStatus = 'DANE NIEPOPRAWNE/PUSTE'; qualityClass = 'badge-warn';
+    } else if (techStatus === 'BRAK KLUCZA API') {
+      qualityStatus = 'BRAK KLUCZA'; qualityClass = 'badge-part';
+    } else if (techStatus === 'BRAK DANYCH' || techStatus === 'BRAK_DANYCH') {
+      qualityStatus = 'BRAK DANYCH'; qualityClass = 'badge-no';
+    } else {
+      qualityStatus = 'BŁĄD'; qualityClass = 'badge-no';
+    }
+    html += '<td>' + divSourceStatusLabel(techStatus) + '</td>';
     html += '<td>' + lastRun + '</td>';
     html += '<td>' + (s.count != null ? s.count : 0) + '</td>';
-    html += '<td>' + errors + '</td>';
+    html += '<td>' + (s.validCount != null ? s.validCount : 0) + '</td>';
+    html += '<td>' + (s.rejectedCount != null ? s.rejectedCount : 0) + '</td>';
+    html += '<td>' + (s.duplicateCount != null ? s.duplicateCount : 0) + '</td>';
     html += '<td style="font-size:.62rem;color:var(--muted);text-align:left">' + errMsg + '</td>';
     html += '</tr>';
   });
   html += '</tbody></table>';
+  const totalFetched = keys.reduce((sum, k) => sum + (sources[k].count || 0), 0);
+  const totalValid = keys.reduce((sum, k) => sum + (sources[k].validCount || 0), 0);
+  const totalRejected = keys.reduce((sum, k) => sum + (sources[k].rejectedCount || 0), 0);
+  const totalDups = keys.reduce((sum, k) => sum + (sources[k].duplicateCount || 0), 0);
+  html += '<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">';
+  html += 'Ogółem: pobrano ' + totalFetched + ' | poprawne ' + totalValid + ' | odrzucone ' + totalRejected + ' | duplikaty ' + totalDups;
+  if (status.confirmedCount != null) html += ' | potwierdzone ' + status.confirmedCount;
+  if (status.indicativeCount != null) html += ' | orientacyjne ' + status.indicativeCount;
+  if (status.historicalCount != null) html += ' | historyczne ' + status.historicalCount;
+  html += '</div>';
   if (status.status) {
-    html += '<div style="margin-top:8px;font-size:.68rem;color:var(--muted)">Ogólny status: <strong>' + status.status + '</strong> | łącznie wydarzeń: ' + (status.totalEvents || 0) + '</div>';
+    // stary wiersz podsumowania zastąpiony nowym powyżej
   }
   return html;
 }
@@ -3815,7 +3976,7 @@ function divRenderCatalog(){
       '<td>'+c.sector+'</td>'+
       '<td>'+c.market+'</td>'+
       '<td>'+c.currency+'</td>'+
-      '<td>'+(c.dividendYield != null ? (c.dividendYield*100).toFixed(2) : '—')+'%</td>'+
+      '<td>'+(c.dividendYield != null && isFinite(c.dividendYield) ? c.dividendYield.toFixed(2) : '—')+'%</td>'+
       '<td>'+c.consecutiveYears+'</td>'+
       '<td>'+(c.price != null ? divPriceFmt(c.price, c.currency) : '—')+'</td>'+
       '<td style="font-size:.65rem">'+c.source+'</td>'+
