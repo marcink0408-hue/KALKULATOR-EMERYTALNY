@@ -1377,6 +1377,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
             <th>Złoto</th>
             <th class="hl">Podatek i opłaty (rok)</th>
             <th class="hl">Wpłacony kapitał</th>
+            <th>Dywidendy (portfel)</th>
             <th class="hl">Kwota na kontach (po podatkach)</th>
             <th class="hl">Wartość dziś (po inflacji)</th>
             <th class="hl">Realny zysk / strata (&gt; inflacja)</th>
@@ -1773,6 +1774,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
       <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px">
         <button class="btn" onclick="divShowSection('catalog')" id="divBtnCatalog">📋 Katalog spółek</button>
         <button class="btn" onclick="divShowSection('portfolio')" id="divBtnPortfolio">📂 Mój portfel</button>
+        <button class="btn" onclick="divShowSection('calendar')" id="divBtnCalendar">📅 Kalendarz dywidend</button>
         <button class="btn" onclick="divShowSection('engine')" id="divBtnEngine">⚙️ Parametry i scenariusze</button>
         <button class="btn" onclick="divShowSection('reports')" id="divBtnReports" style="display:none">📈 Wykresy i raport</button>
         <button class="btn" onclick="divShowSection('ranking')" id="divBtnRanking" style="display:none">🏆 Ranking dywidendowy</button>
@@ -1979,8 +1981,9 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <button class="btn secondary" onclick="divResetToDefaults()">↩ Przywróć domyślne</button>
         </div>
 
-        <!-- KALENDARZ DYWIDENDOWY (zwinięty domyślnie) -->
-        <div id="divSecCalendar" class="div-box" style="margin:8px 0;display:none">
+      </div>
+
+      <div id="divSecCalendar" class="div-box" style="margin:8px 0;display:none">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
             <div class="div-title">📅 Kalendarz Dywidendowy – nadchodzące terminy zakupu</div>
             <button class="btn-small" onclick="divRefreshCalendar()">Odśwież</button>
@@ -2002,8 +2005,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div id="divCalendarList" style="font-size:.72rem"></div>
         </div>
 
-        <!-- DIAGNOSTYKA ŹRÓDEŁ (zwinięta domyślnie) -->
-        <div id="divSecDiagnostics" class="div-box" style="margin:8px 0;display:none">
+      <div id="divSecDiagnostics" class="div-box" style="margin:8px 0;display:none">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
             <div class="div-title">🔧 Diagnostyka źródeł danych dywidendowych</div>
             <button class="btn-small" onclick="divRefreshDiagnostics()">Odśwież</button>
@@ -2011,7 +2013,6 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div id="divDiagnosticsStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie diagnostyki z data/dividends.json…</div>
           <div id="divDiagnosticsList" style="font-size:.72rem"></div>
         </div>
-      </div>
 
       <div id="divSecReports" class="div-box" style="display:none">
         <div class="div-title">Wyniki symulacji</div>
@@ -2305,7 +2306,8 @@ function dividendPortfolioCalc(){
     if(annual != null && annual > 0) return annual;
     const yield_ = (cat && cat.dividendYield != null) ? cat.dividendYield : (h.dividendYield||0);
     const price = (cat && cat.price != null) ? cat.price : (h.currentPrice||0);
-    return yield_ * price;
+    // dividendYield w data/dividends.json podawane jest w procentach (np. 6.87 = 6,87%)
+    return yield_ * price / 100;
   };
 
   // Wartość rynkowa pozycji + dostępna gotówka = łączna wartość portfela
@@ -2315,7 +2317,12 @@ function dividendPortfolioCalc(){
 
   let portfolioValue = holdingsMarketValue + cashAvailable;
   let cash = cashAvailable;
-  let totalContrib = startCapital;
+  if (portfolioValue <= 0) {
+    // Punkt startowy = kapitał startowy tylko gdy portfel jest pusty i nie ma gotówki (pieniądze nie są liczona dwa razy)
+    portfolioValue = startCapital;
+    cash = startCapital;
+  }
+  let totalContrib = 0; // wkłady modułu dywidendowego (dopłaty), bez kapitału startowego
   let totalTaxes = 0;
   let totalDivGross = 0;
   let totalDivNet = 0;
@@ -2431,7 +2438,17 @@ function dividendPortfolioCalc(){
   const finalReal = finalNom / Math.pow(1+inflation, monthsElapsed/12);
   const monthlyDivNet = reinvest ? 0 : (totalDivNet / monthsToRetire);
 
-  return {nom: finalNom, real: finalReal, contrib: totalContrib, taxes: totalTaxes, monthlyDivNet: monthlyDivNet, annual: annual};
+  // Szacowana bieżąca dywidenda netto portfela (run-rate): pokazywana też przy włączonym reinwestowaniu
+  let runRateGross = 0;
+  holdings.forEach(function(h){
+    const dps = annualDivPerShare(h);
+    const cur = h.currency || 'PLN';
+    const fxm = (cur === portCur) ? 1 : (cur === 'USD' && portCur === 'PLN') ? fx : (cur === 'PLN' && portCur === 'USD') ? (1 / fx) : 1;
+    runRateGross += (h.shares || 0) * dps * fxm;
+  });
+  const runRateNet = runRateGross * (1 - taxRate) * (1 - feeRate);
+
+  return {nom: finalNom, real: finalReal, contrib: totalContrib, taxes: totalTaxes, monthlyDivNet: monthlyDivNet, annual: annual, annualDivGrossEst: runRateGross, annualDivNetEst: runRateNet};
 }
 function recalc(){
   const currentYear = parseInt(val('currentYear'))||2026;
@@ -2500,7 +2517,24 @@ function recalc(){
   const goldRealRet = num('goldRealRet')/100;
   if(useGold) goldBal *= 0.96;
 
-  let totalContrib = ppkBal + (useIKE?num('ikeStart'):0) + (useIKZE?num('ikzeStart'):0) + okiStockBal + okiBondEtfBal + bondBal + ssBal + cashBal + (useGold?num('goldStart'):0) + divRes.contrib;
+  // Wpłacony kapitał startowy: wpłaty gotówki (transakcje DEPOSIT) + koszt pozycji "Mam już te akcje".
+  let totalContrib = 0;
+  try {
+    (window.dividendTransactions || []).forEach(function(t) { if (t.type === 'DEPOSIT') totalContrib += Number(t.totalCost || 0); });
+  } catch (e) {}
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const fxRate = getFxRate();
+  (window.dividendHoldings || []).forEach(function(h) {
+    if ((h.mode || '') === 'mam') {
+      const cur = h.currency || 'PLN';
+      const fx = (cur === portCur) ? 1 : (cur === 'USD' && portCur === 'PLN') ? fxRate : (cur === 'PLN' && portCur === 'USD') ? (1 / fxRate) : 1;
+      totalContrib += (h.buyPrice || 0) * (h.shares || 0) * fx;
+    }
+  });
+  const portfolioEmpty = !(window.dividendHoldings || []).some(function(h) { return (h.shares || 0) > 0; });
+  if (portfolioEmpty && (window.dividendCash.available || 0) <= 0) {
+    totalContrib += numDef('divStartCapital', numDef('divStartCapital2', 0)); // kapitał startowy jako punkt startowy (nie liczony dwa razy)
+  }
   let totalTaxesAndFees = (useIKE ? num('ikeStart')*ikeFx : 0) + (useGold ? num('goldStart')*0.04 : 0) + divRes.taxes;
   let totalIkzeTaxRefund = 0; // suma zwrotów PIT z IKZE (doliczana do kapitału)
 
@@ -2528,6 +2562,7 @@ function recalc(){
     const monthsInYear = (y===retireYear) ? retireMonth : 12;
     const yearIdx = y - currentYear;
     const infFactor = Math.pow(1+inflation, yearIdx);
+    const dYear = divRes.annual[yearIdx - 1] || null; // wartość portfela dywidendowego dla tego roku
 
     let bondAnnualRate = bondSpec.y1;
     if(yearIdx>1){
@@ -2598,6 +2633,9 @@ function recalc(){
         const spread=mGold*0.04; totalTaxesAndFees+=spread;
         goldBal=(goldBal+(mGold-spread))*(1+goldM); totalContrib+=mGold;
       }
+
+      // Wkład modułu dywidendowego w tym roku (divRes.annual[].contrib jest kumulatywny – dodajemy tylko roczny przyrost)
+      if (dYear) totalContrib += dYear.contrib - (yearIdx > 1 ? (divRes.annual[yearIdx - 2] || {contrib:0}).contrib : 0);
     }
 
     const oki25Assets = (useTreasury && bondWrapper==='oki25') ? bondBal : 0;
@@ -2619,7 +2657,7 @@ function recalc(){
     const ikeNet = useIKE ? ikeBal*(1-ikeFx) : 0;
     const okiCombined = okiStockBal + okiBondEtfBal + ((useTreasury && bondWrapper==='oki25') ? bondBal : 0);
     const treasuryOutsideOki = (useTreasury && bondWrapper!=='oki25') ? bondBal : 0;
-    const totalNom = ppkBal + ikeNet + ikzeBal + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal + divRes.nom;
+    const totalNom = ppkBal + ikeNet + ikzeBal + okiCombined + treasuryOutsideOki + ssBal + cashBal + goldBal + (dYear ? dYear.nom : 0);
     const discount = Math.pow(1+inflation, monthsElapsed/12);
     const totalReal = totalNom/discount;
     const realGainLoss = totalReal - totalContrib;
@@ -2648,6 +2686,7 @@ function recalc(){
       '<td>'+fmt(goldBal)+'</td>'+
       '<td style="color:#f87171;">'+(yearTax>0?'-'+fmt(yearTax):'0 zł')+'</td>'+
       '<td style="color:#94a3b8;">'+fmt(totalContrib)+'</td>'+
+      '<td style="color:#22d3ee;">'+fmt(dYear ? dYear.divNet : 0)+'</td>'+
       '<td><strong>'+fmt(totalNom)+'</strong></td>'+
       '<td style="color:#a855f7;font-weight:700;">'+fmt(totalReal)+'</td>'+
       '<td style="color:'+gainColor+';font-weight:700;">'+gainPrefix+fmt(realGainLoss)+'</td>';
@@ -2680,10 +2719,13 @@ function recalc(){
   $('kpiTaxes').innerText = fmt(totalTaxesAndFees);
   $('kpiPension').innerText = fmt(totalPension)+' / mies.';
 
-  const divMonthly = divRes.monthlyDivNet||0;
+  const reinvestNow = val('divReinvest')==='tak';
+  const divYearNet = divRes.annualDivNetEst||0;
+  const divMonthly = reinvestNow ? (divYearNet/12) : (divRes.monthlyDivNet||0);
   const privateFromCapital = monthlyPrivateReal - divMonthly;
-  $('kpiDividends').innerText = fmt(divMonthly)+' / mies.';
-  $('kpiDivSub').innerHTML = 'ZUS: '+fmt(zusNet)+' zł • Inne instrumenty: '+fmt(privateFromCapital)+' zł • Dywidendy: '+fmt(divMonthly)+' zł • Łącznie: '+fmt(totalPension)+' zł';
+  const divLabel = reinvestNow ? ' (reinwestowana)' : '';
+  $('kpiDividends').innerText = fmt(divMonthly)+' / mies.'+divLabel;
+  $('kpiDivSub').innerHTML = 'ZUS: '+fmt(zusNet)+' zł • Inne instrumenty: '+fmt(privateFromCapital)+' zł • Dywidendy portfela: '+fmt(divMonthly)+' zł/mies. ('+fmt(divYearNet)+' zł/rok)'+divLabel+' • Łącznie: '+fmt(totalPension)+' zł';
 
   const goalBox=$('kpiGoalBox'); const goalStatus=$('kpiGoalStatus');
   if(totalPension>=targetNet){
@@ -3167,12 +3209,19 @@ function divMarkDirty(){
 }
 
 function divShowSection(section){
-  ['catalog','portfolio','engine','reports','ranking','schedule','analysisST','analysisLT','charts'].forEach(s=>{
+  ['catalog','portfolio','calendar','engine','reports','ranking','schedule','analysisST','analysisLT','charts'].forEach(s=>{
     const el=$('divSec'+s.charAt(0).toUpperCase()+s.slice(1));
     const btn=$('divBtn'+s.charAt(0).toUpperCase()+s.slice(1));
     if(el){ el.style.display = (s===section)?'block':'none'; }
     if(btn){ btn.className = 'btn'+((s===section)?' active-div':''); }
   });
+  // Kalendarz pokazuje się razem z diagnostyką źródeł danych (pod kalendarzem).
+  const showCal = section === 'calendar';
+  const calEl = $('divSecCalendar');
+  const diagEl = $('divSecDiagnostics');
+  if (calEl) calEl.style.display = showCal ? 'block' : 'none';
+  if (diagEl) diagEl.style.display = showCal ? 'block' : 'none';
+  if (showCal) { divRefreshCalendar(); divRefreshDiagnostics(); }
   if(section==='ranking'){ rankRender(); }
   if(section==='schedule'){ schedPopulate(); scheduleCompute(); }
   if(section==='charts'){ renderPortfolioCharts(); }
@@ -3707,7 +3756,7 @@ function divRenderTransactions(){
     return;
   }
   txs.forEach(tx=>{
-    const sign = tx.type==='BUY' ? '-' : '+';
+    const sign = (tx.type==='BUY' || (tx.type==='EDIT' && tx.mode==='plan')) ? '-' : '+';
     const cls = tx.type==='BUY' ? '#f87171' : '#34d399';
     const tr=document.createElement('tr');
     tr.innerHTML =
@@ -4275,7 +4324,8 @@ function divRenderHoldings(){
     const value = priceInPortCur * shares;
     const cost = buyInPortCur * shares;
     const gain = value - cost;
-    const divPerShare = (h.lastDividend != null && h.lastDividend>0) ? h.lastDividend : (h.currentPrice * ((h.dividendYield||0)/100));
+    // Dywidenda roczna na akcję: stopa (w %) x cena / 100. lastDividend to pojedyncza wypłata (np. kwartalna) — nie traktujemy jej jako rocznej.
+    const divPerShare = (h.currentPrice||0) * ((h.dividendYield||0)/100);
     const dl = divGetNextDeadline ? divGetNextDeadline(h.ticker) : null;
     const eligible = shares>0 && (!dl || !h.buyDate || h.buyDate <= dl.date);
     let gross = eligible ? divPerShare * shares : 0;
@@ -4283,6 +4333,7 @@ function divRenderHoldings(){
       gross = (h.currency==='USD' && portCur==='PLN') ? gross*fx : (h.currency==='PLN' && portCur==='USD' ? gross/fx : gross);
     }
     const net = gross * (1 - taxRate);
+    const buyPriceZero = (buyInPortCur||0) <= 0;
     totalValue += value; totalCost += cost; totalDivNet += net;
     const tr=document.createElement('tr');
     const canSell = shares > 0;
@@ -4295,12 +4346,12 @@ function divRenderHoldings(){
       '<td data-label="Spółka"><strong>'+h.name+'</strong></td>'+
       '<td data-label="Ticker">'+h.ticker+'</td>'+
       '<td data-label="Akcje">'+shares.toFixed(4)+'</td>'+
-      '<td data-label="Cena zakupu">'+divPriceFmt(buyInPortCur, portCur)+'</td>'+
+      '<td data-label="Cena zakupu">'+(buyPriceZero ? '<span style="color:#f59e0b;font-weight:600;font-size:.72rem">Uzupełnij cenę zakupu</span>' : divPriceFmt(buyInPortCur, portCur))+'</td>'+
       '<td data-label="Data zakupu">'+(h.buyDate?h.buyDate:'—')+'</td>'+
       '<td data-label="Prowizja">'+(h.commission?h.commission+'%':'0%')+'</td>'+
       '<td data-label="Koszt zakupu">'+divPriceFmt(cost, portCur)+'</td>'+
       '<td data-label="Wartość rynkowa">'+divPriceFmt(value, portCur)+'</td>'+
-      '<td style="color:'+(gain>=0?'#10b981':'#f87171')+';">'+(gain>=0?'+':'')+divPriceFmt(gain, portCur)+'</td>'+
+      '<td style="color:'+(buyPriceZero?'#94a3b8':(gain>=0?'#10b981':'#f87171'))+';">'+(buyPriceZero?'—':(gain>=0?'+':'')+divPriceFmt(gain, portCur))+'</td>'+
       '<td data-label="Najbliższy termin">'+dlTxt+'</td>'+
       '<td data-label="Dywidenda netto">'+divPriceFmt(net, portCur)+'</td>'+
       '<td data-label="Akcje">'+actionBtns+removeBtn+'</td>';
@@ -4468,7 +4519,7 @@ function divEditPosition(ticker){
     '<div class="div-grid">'+
     '<div class="div-field"><label>Tryb</label><select id="editMode" style="width:100%"><option value="mam">Mam już te akcje (nie pomniejsza gotówki)</option><option value="plan">Planuję kupić (pomniejsza gotówkę)</option></select></div>'+
     '<div class="div-field"><label>Liczba akcji</label><input type="number" id="editShares" step="0.0001" min="0" value="'+(h.shares||0)+'" oninput="editPosCalc()"></div>'+
-    '<div class="div-field"><label>Średnia cena zakupu</label><input type="number" id="editBuyPrice" step="0.0001" min="0" value="'+(h.buyPrice||0)+'" oninput="editPosCalc()"></div>'+
+    '<div class="div-field"><label>Średnia cena zakupu</label><input type="number" id="editBuyPrice" step="0.0001" min="0" value="'+(((h.buyPrice||0) > 0) ? h.buyPrice : ((cat && cat.price)||0))+'" oninput="editPosCalc()"></div>'+
     '<div class="div-field"><label>Data zakupu</label><input type="date" id="editBuyDate" value="'+(h.buyDate||'')+'"></div>'+
     '<div class="div-field"><label>Prowizja (%)</label><input type="number" id="editCommission" step="0.01" min="0" value="'+(h.commission||0)+'" oninput="editPosCalc()"></div>'+
     '</div>'+
@@ -4494,27 +4545,73 @@ function editPosCalc(){
   const shares = parseFloat($('editShares').value)||0;
   const buyPrice = parseFloat($('editBuyPrice').value)||0;
   const commission = parseFloat($('editCommission').value)||0;
-  const cost = shares * buyPrice;
+  const cost = shares * buyPrice; // w walucie pozycji
   const fee = cost * (commission/100);
-  const pay = cost + fee;
+  const pay = cost + fee; // w walucie pozycji
   const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const cur = h.currency || 'PLN';
+  const fx = getFxRate();
+  const fxMult = (cur === portCur) ? 1 : (cur === 'USD' && portCur === 'PLN') ? fx : (cur === 'PLN' && portCur === 'USD') ? (1 / fx) : 1;
+  const costPort = cost * fxMult; // w walucie portfela
+  const payPort = pay * fxMult;   // w walucie portfela
   const cash = window.dividendCash.available||0;
   const elCost=$('editCost'), elPay=$('editPay'), elCash=$('editCash'), elBtn=document.querySelector('#divEditPositionModal .btn');
-  if(elCost) elCost.textContent = divPriceFmt(cost, portCur);
-  if(elPay) elPay.textContent = divPriceFmt(pay, portCur) + (pay>cash && $('editMode').value==='plan' ? ' (brakuje środków)' : '');
+  if(elCost) elCost.textContent = divPriceFmt(costPort, portCur);
+  if(elPay) elPay.textContent = divPriceFmt(payPort, portCur) + (payPort>cash && $('editMode').value==='plan' ? ' (brakuje środków)' : '');
   if(elCash) elCash.textContent = divPriceFmt(cash, portCur);
   if(elBtn) elBtn.disabled = shares<=0;
 }
 function divEditPositionSave(ticker){
   const h = window.dividendHoldings.find(function(x){ return x.ticker===ticker; });
   if(!h) return;
-  h.shares = parseFloat($('editShares').value)||0;
-  h.buyPrice = parseFloat($('editBuyPrice').value)||0;
-  h.buyDate = $('editBuyDate').value || '';
-  h.commission = parseFloat($('editCommission').value)||0;
-  h.mode = $('editMode').value || 'plan';
+  const shares = parseFloat($('editShares').value)||0;
+  const buyPrice = parseFloat($('editBuyPrice').value)||0;
+  if (buyPrice <= 0) {
+    const cat2 = divGetCompany(ticker);
+    const bp = (cat2 && cat2.price != null) ? cat2.price : 0;
+    if (bp <= 0) { alert('Cena zakupu musi być większa od 0.'); return; }
+    $('editBuyPrice').value = bp;
+  }
+  const buyDate = $('editBuyDate').value || '';
+  const commission = parseFloat($('editCommission').value)||0;
+  const mode = $('editMode').value || 'plan';
+  const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
+  const cur = h.currency || 'PLN';
+  const fx = getFxRate();
+  const fxMult = (cur === portCur) ? 1 : (cur === 'USD' && portCur === 'PLN') ? fx : (cur === 'PLN' && portCur === 'USD') ? (1 / fx) : 1;
+  const oldCost = (h.buyPrice||0) * (h.shares||0) * fxMult;
+  const newCost = buyPrice * shares * fxMult;
+
+  h.shares = shares;
+  h.buyPrice = buyPrice;
+  h.buyDate = buyDate;
+  h.commission = commission;
+  h.mode = mode;
+
+  if (mode === 'plan') {
+    // "Planuję kupić": gotówka pomniejszana lub zwracana o różnicę kosztów
+    window.dividendCash.available = (window.dividendCash.available||0) + (oldCost - newCost);
+    window.dividendTransactions.push({
+      id: 'tx'+(window.dividendNextTxId++),
+      type: 'EDIT', ticker: h.ticker, name: h.name, market: h.market, currency: h.currency,
+      shares: shares, buyPrice: buyPrice, commission: commission, totalCost: newCost,
+      date: buyDate || new Date().toISOString().slice(0,10), mode: 'plan',
+      note: 'Edycja planu zakupu'
+    });
+  } else {
+    // "Mam już te akcje": nie zmienia gotówki
+    window.dividendTransactions.push({
+      id: 'tx'+(window.dividendNextTxId++),
+      type: 'EDIT', ticker: h.ticker, name: h.name, market: h.market, currency: h.currency,
+      shares: shares, buyPrice: buyPrice, commission: commission, totalCost: 0,
+      date: buyDate || new Date().toISOString().slice(0,10), mode: 'mam',
+      note: 'Edycja pozycji'
+    });
+  }
   document.getElementById('divEditPositionModal')?.remove();
   divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
   divMarkDirty();
   recalc();
 }
@@ -5349,6 +5446,7 @@ function dividendHubRenderDiagnostics(){
 .alt-score{font-size:2.4rem;font-weight:900}
 .alt-verdict{font-size:1rem;font-weight:800}
 .table-box td.sched-flag-ok,.table-box td.sched-flag-skip{white-space:nowrap}
+</style>
 <script>
 (function(){ try{ if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',function(){ init(); }); } else { init(); } }catch(e){ console.warn('init start błąd:', e.message); } })();
 </script>
