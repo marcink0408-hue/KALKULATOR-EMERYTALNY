@@ -33,7 +33,6 @@ function loadVariantsFromLS() {
     console.error('Błąd odczytu localStorage:', e);
     window.variants = [];
   }
-  setCloudStatus(true);
   if (typeof refreshSavedList === 'function') refreshSavedList();
   if (typeof refreshCompareList === 'function') refreshCompareList();
 }
@@ -47,7 +46,26 @@ function saveVariantsToLS() {
   }
 }
 
-loadVariantsFromLS();
+// Ustaw status chmury po załadowaniu DOM (element #cloudStatus musi istnieć)
+function initCloudStatus() {
+  try {
+    const raw = localStorage.getItem(LS_VARIANTS);
+    const hasVariants = raw ? true : false;
+    setCloudStatus(true, hasVariants ? 'Warianty zapisane lokalnie (' + (window.variants.length||0) + ')' : 'Brak zapisanych wariantów');
+  } catch (e) {
+    setCloudStatus(false, e.message);
+  }
+}
+
+if (typeof document !== 'undefined' && document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', function() {
+    initCloudStatus();
+    loadVariantsFromLS();
+  });
+} else {
+  initCloudStatus();
+  loadVariantsFromLS();
+}
 
 window.cloudSaveVariant = async function(entry) {
   try {
@@ -245,6 +263,33 @@ function applyMarketDataToCatalog() {
   divRenderCash();
 }
 
+function divPopulateRealDataPanel() {
+  if (!window.dividendCatalog || !Array.isArray(window.dividendCatalog)) return;
+  const total = window.dividendCatalog.length;
+  let withPrice = 0;
+  let withError = 0;
+  let lastUpdate = '';
+  let source = '';
+  window.dividendCatalog.forEach(function(c) {
+    if (c.price != null) withPrice++;
+    if (c.error) withError++;
+    if (c.updatedAt && (!lastUpdate || c.updatedAt > lastUpdate)) lastUpdate = c.updatedAt;
+    if (c.source) source = c.source;
+  });
+  const elCount = document.getElementById('divRealInstrumentCount');
+  const elErrors = document.getElementById('divRealErrorCount');
+  const elConn = document.getElementById('divRealConnectionStatus');
+  const elSrc = document.getElementById('divRealSource');
+  const elUpd = document.getElementById('divRealUpdated');
+  const elInfo = document.getElementById('divRealDataInfo');
+  if (elCount) elCount.textContent = withPrice + ' z ' + total;
+  if (elErrors) elErrors.textContent = withError > 0 ? withError : '0';
+  if (elConn) elConn.textContent = 'Dane z data/dividends.json';
+  if (elSrc && source) elSrc.textContent = source;
+  if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
+  if (elInfo && lastUpdate) elInfo.textContent = 'Źródło: data/dividends.json • aktualizacja: ' + new Date(lastUpdate).toLocaleString('pl-PL');
+}
+
 function divSetSyncStatus(status, detail) {
   window.marketSyncStatus = status;
   const el = document.getElementById('divSyncStatus');
@@ -267,10 +312,8 @@ async function divSyncMarketData() {
     const result = await fetchMarketDataFromFirebase();
 
     if (result && result._error === 401) {
-      divSetSyncStatus('BŁĄD 401 – BRAK PUBLICZNEGO DOSTĘPU', result._message);
-      document.getElementById('divRealInstrumentCount').textContent = '—';
-      document.getElementById('divRealErrorCount').textContent = '—';
-      document.getElementById('divRealConnectionStatus').textContent = 'Brak dostępu (401)';
+      divSetSyncStatus('DANE Z PLIKU', 'Firebase niedostępny (401) – używam data/dividends.json');
+      divPopulateRealDataPanel();
       safeRender(divRenderCatalog);
       safeRender(divRenderHoldings);
       safeRender(divRenderTransactions);
@@ -278,10 +321,8 @@ async function divSyncMarketData() {
       return;
     }
     if (result && result._error) {
-      divSetSyncStatus('BŁĄD POBIERANIA', result._message);
-      document.getElementById('divRealInstrumentCount').textContent = '—';
-      document.getElementById('divRealErrorCount').textContent = '—';
-      document.getElementById('divRealConnectionStatus').textContent = 'Błąd połączenia';
+      divSetSyncStatus('DANE Z PLIKU', 'Firebase niedostępny – używam data/dividends.json');
+      divPopulateRealDataPanel();
       safeRender(divRenderCatalog);
       safeRender(divRenderHoldings);
       safeRender(divRenderTransactions);
@@ -290,10 +331,8 @@ async function divSyncMarketData() {
     }
     const data = result;
     if (!data) {
-      divSetSyncStatus('BŁĄD POBIERANIA', 'Brak połączenia z Firebase lub węzeł niedostępny.');
-      document.getElementById('divRealInstrumentCount').textContent = '—';
-      document.getElementById('divRealErrorCount').textContent = '—';
-      document.getElementById('divRealConnectionStatus').textContent = 'Brak połączenia';
+      divSetSyncStatus('DANE Z PLIKU', 'Firebase niedostępny – używam data/dividends.json');
+      divPopulateRealDataPanel();
       safeRender(divRenderCatalog);
       safeRender(divRenderHoldings);
       safeRender(divRenderTransactions);
@@ -335,6 +374,8 @@ async function divSyncMarketData() {
     if (elUpd && lastUpdate) elUpd.textContent = new Date(lastUpdate).toLocaleString('pl-PL');
     if (elInfo && lastUpdate) elInfo.textContent = 'Źródło: Yahoo Finance / Firebase • aktualizacja: ' + new Date(lastUpdate).toLocaleString('pl-PL');
 
+    divPopulateRealDataPanel();
+
     safeRender(recalc);
     safeRender(divRenderCatalog);
     safeRender(divRenderHoldings);
@@ -344,10 +385,8 @@ async function divSyncMarketData() {
     divSetSyncStatus('POŁĄCZONO Z FIREBASE', 'Dane rynkowe wczytane z Firebase');
   } catch (e) {
     console.warn('divSyncMarketData błąd:', e.message);
-    divSetSyncStatus('BŁĄD POBIERANIA', e.message || 'nieznany błąd');
-    document.getElementById('divRealInstrumentCount').textContent = '—';
-    document.getElementById('divRealErrorCount').textContent = '—';
-    document.getElementById('divRealConnectionStatus').textContent = 'Błąd';
+    divSetSyncStatus('DANE Z PLIKU', 'Firebase niedostępny – używam data/dividends.json');
+    divPopulateRealDataPanel();
     safeRender(divRenderCatalog);
     safeRender(divRenderHoldings);
     safeRender(divRenderTransactions);
@@ -580,6 +619,10 @@ function divAddSelectedToPortfolio(){
     alert('Dodano '+toAdd.length+' spółek. '+skipped+' zostało pominięte (już w portfelu).');
   }
   recalc();
+  // Otwórz okno zakupu dla pierwszej dodanej spółki
+  if(toAdd.length > 0){
+    divOpenBuyDialog(toAdd[0]);
+  }
 }
 
 function divAddToPortfolioFromCalendar(ticker){
@@ -591,6 +634,8 @@ function divAddToPortfolioFromCalendar(ticker){
     if(ev.currency) company.currency = ev.currency;
   }
   divAddToPortfolioObj(company);
+  // Otwórz okno zakupu po dodaniu spółki z kalendarza
+  divOpenBuyDialog(ticker);
 }
 
 function divAddToPortfolioObj(company){
@@ -1105,6 +1150,61 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
   .div-modal-footer-fullscreen{padding:12px 16px;}
   .div-modal-fullscreen .div-modal-list .div-table{font-size:.68rem;}
   .div-modal-fullscreen .div-modal-list .div-table th,.div-modal-fullscreen .div-modal-list .div-table td{padding:6px 4px;}
+}
+
+/* Responsive holdings table: cards on narrow screens */
+@media(max-width:768px){
+  .holdings-table, .holdings-table thead, .holdings-table tbody, .holdings-table tr, .holdings-table td, .holdings-table th{
+    display:block;
+    width:100%;
+    min-width:100%;
+  }
+  .holdings-table thead tr{
+    position:absolute; top:-9999px; left:-9999px;
+  }
+  .holdings-table tr{
+    margin-bottom:10px;
+    border:1px solid var(--border);
+    border-radius:8px;
+    overflow:hidden;
+    background:var(--card);
+  }
+  .holdings-table td{
+    text-align:right;
+    padding:8px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    border-bottom:none;
+    border-top:none;
+  }
+  .holdings-table td:first-child{
+    text-align:left;
+  }
+  .holdings-table td:before{
+    content:attr(data-label);
+    float:left;
+    font-weight:600;
+    color:var(--muted);
+    font-size:.72rem;
+    text-transform:uppercase;
+    letter-spacing:0.5px;
+  }
+  .holdings-table td:last-child{
+    text-align:left;
+    justify-content:flex-start;
+  }
+  .holdings-table td button{
+    margin:2px 4px 2px 0;
+    font-size:.72rem;
+    padding:4px 8px;
+  }
+}
+
+@media(max-width:600px){
+  .table-box{max-height:none;overflow:visible}
+  table.div-table{min-width:100%}
+  .holdings-table td button{font-size:.68rem;padding:3px 6px}
 }
 </style>
 </head>
@@ -1744,11 +1844,8 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0">
           <button class="btn-small" onclick="divOpenAddStock()">➕ Dodaj spółkę z katalogu</button>
-          <button class="btn-small secondary" onclick="divClearPortfolio()">🗑️ Wyczyść portfel</button>
-          <span id="divHoldingsCount" style="font-size:.72rem;color:var(--muted);margin-left:auto">0 spółek</span>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;margin:8px 0">
           <button class="btn-small" onclick="divAddCashDialog()">💰 Dodaj gotówkę</button>
+          <button class="btn-small secondary" onclick="divClearPortfolio()">🗑️ Wyczyść portfel</button>
           <span id="divHoldingsCount" style="font-size:.72rem;color:var(--muted);margin-left:auto">0 spółek</span>
         </div>
         <div class="div-grid" style="margin:8px 0;padding:8px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:8px;font-size:.72rem">
@@ -1757,42 +1854,9 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div class="div-field"><label>Łączny kapitał</label><span id="divCashTotal" style="color:var(--text);font-weight:600">0,00 zł</span></div>
         </div>
 
-        <!-- KALENDARZ DYWIDENDOWY -->
-        <div id="divSecCalendar" class="div-box" style="margin:8px 0">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-            <div class="div-title">📅 Kalendarz Dywidendowy – nadchodzące terminy zakupu</div>
-            <button class="btn-small" onclick="divRefreshCalendar()">Odśwież</button>
-            <span id="divCalendarSourceBadge" style="font-size:.65rem;color:var(--muted);background:var(--card);padding:2px 6px;border-radius:4px;border:1px solid var(--border)">Źródło: —</span>
-          </div>
-        <!-- DIAGNOSTYKA ŹRÓDEŁ -->
-        <div id="divSecDiagnostics" class="div-box" style="margin:8px 0">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
-            <div class="div-title">🔧 Diagnostyka źródeł danych dywidendowych</div>
-            <button class="btn-small" onclick="divRefreshDiagnostics()">Odśwież</button>
-          </div>
-          <div id="divDiagnosticsStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie diagnostyki z data/dividends.json…</div>
-          <div id="divDiagnosticsList" style="font-size:.72rem"></div>
-        </div>
-
-          <!-- Filtry kalendarza -->
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-            <input type="text" id="divCalendarSearch" placeholder="Szukaj spółki / tickera…" style="padding:4px 8px;font-size:.72rem;width:220px;border:1px solid var(--border);border-radius:4px;background:var(--card)" oninput="divRenderCalendar()">
-            <button class="btn-small" onclick="divFilterCalendar('all')" id="divFilterAll">Wszystkie</button>
-            <button class="btn-small" onclick="divFilterCalendar('gpw')" id="divFilterGpw">GPW</button>
-            <button class="btn-small" onclick="divFilterCalendar('usa')" id="divFilterUsa">USA</button>
-            <button class="btn-small" onclick="divFilterCalendar('confirmed')" id="divFilterConfirmed">Potwierdzone</button>
-            <button class="btn-small" onclick="divFilterCalendar('announced')" id="divFilterAnnounced">Ogłoszone</button>
-            <button class="btn-small" onclick="divFilterCalendar('indicative')" id="divFilterIndicative">Orientacyjne</button>
-            <button class="btn-small" onclick="divFilterCalendar('history')" id="divFilterHistory">Historia</button>
-          </div>
-          <div id="divCalendarSource" style="font-size:.68rem;color:var(--muted);margin:0 0 4px 0">Źródło: — | aktualizacja: —</div>
-          <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z data/dividends.json…</div>
-          <div id="divCalendarList" style="font-size:.72rem"></div>
-        </div>
-
         <div class="table-box" style="max-height:340px">
-          <table class="div-table">
-            <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Udział %</th><th>Dyw. roczna (brutto)</th><th>YoC %</th><th></th></tr></thead>
+          <table class="div-table holdings-table">
+            <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Data zakupu</th><th>Prowizja</th><th>Koszt zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Najbliższy termin</th><th>Dywidenda netto</th><th>Akcje</th></tr></thead>
             <tbody id="divHoldingsBody"></tbody>
           </table>
         </div>
@@ -1826,7 +1890,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <div style="margin-bottom:10px;padding:8px 10px;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
             <span style="font-size:.75rem;font-weight:700;color:#34d399">📊 DANE RZECZYWISTE (rynek)</span>
-            <span id="divRealDataInfo" style="font-size:.68rem;color:#94a3b8">Źródło: Yahoo Finance / Firebase</span>
+            <span id="divRealDataInfo" style="font-size:.68rem;color:#94a3b8">Źródło: data/dividends.json</span>
           </div>
           <div class="div-grid" style="font-size:.72rem">
             <div class="div-field"><label style="color:var(--muted)">Aktualna cena (portfolio)</label><span id="divRealPrice" style="color:var(--text)">—</span></div>
@@ -1841,7 +1905,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
             <div class="div-field"><label style="color:var(--muted)">Instrumenty z błędami</label><span id="divRealErrorCount" style="color:var(--text)">—</span></div>
             <div class="div-field"><label style="color:var(--muted)">Stan połączenia</label><span id="divRealConnectionStatus" style="color:var(--text)">—</span></div>
           </div>
-          <p style="font-size:.68rem;color:var(--muted);margin:6px 0 0 0">Dane pobierane automatycznie z Firebase (węzeł kalkulator_emerytalny_dane_rynkowe). Aktualizowane przez GitHub Actions z Yahoo Finance. Nie są to wyniki prognozy.</p>
+          <p style="font-size:.68rem;color:var(--muted);margin:6px 0 0 0">Dane wczytywane z data/dividends.json. Po wybraniu spółki pola uzupełniają się z pliku danych.</p>
         </div>
 
         <!-- B. ZAŁOŻENIA PROGNOZY -->
@@ -1893,6 +1957,39 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
         <div style="display:flex;gap:8px;margin-top:10px">
           <button class="btn" onclick="divRunSimulation()">▶ Oblicz wszystkie scenariusze</button>
           <button class="btn secondary" onclick="divResetToDefaults()">↩ Przywróć domyślne</button>
+        </div>
+
+        <!-- KALENDARZ DYWIDENDOWY (zwinięty domyślnie) -->
+        <div id="divSecCalendar" class="div-box" style="margin:8px 0;display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+            <div class="div-title">📅 Kalendarz Dywidendowy – nadchodzące terminy zakupu</div>
+            <button class="btn-small" onclick="divRefreshCalendar()">Odśwież</button>
+            <span id="divCalendarSourceBadge" style="font-size:.65rem;color:var(--muted);background:var(--card);padding:2px 6px;border-radius:4px;border:1px solid var(--border)">Źródło: —</span>
+          </div>
+          <!-- Filtry kalendarza -->
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <input type="text" id="divCalendarSearch" placeholder="Szukaj spółki / tickera…" style="padding:4px 8px;font-size:.72rem;width:220px;border:1px solid var(--border);border-radius:4px;background:var(--card)" oninput="divRenderCalendar()">
+            <button class="btn-small" onclick="divFilterCalendar('all')" id="divFilterAll">Wszystkie</button>
+            <button class="btn-small" onclick="divFilterCalendar('gpw')" id="divFilterGpw">GPW</button>
+            <button class="btn-small" onclick="divFilterCalendar('usa')" id="divFilterUsa">USA</button>
+            <button class="btn-small" onclick="divFilterCalendar('confirmed')" id="divFilterConfirmed">Potwierdzone</button>
+            <button class="btn-small" onclick="divFilterCalendar('announced')" id="divFilterAnnounced">Ogłoszone</button>
+            <button class="btn-small" onclick="divFilterCalendar('indicative')" id="divFilterIndicative">Orientacyjne</button>
+            <button class="btn-small" onclick="divFilterCalendar('history')" id="divFilterHistory">Historia</button>
+          </div>
+          <div id="divCalendarSource" style="font-size:.68rem;color:var(--muted);margin:0 0 4px 0">Źródło: — | aktualizacja: —</div>
+          <div id="divCalendarStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie kalendarza z data/dividends.json…</div>
+          <div id="divCalendarList" style="font-size:.72rem"></div>
+        </div>
+
+        <!-- DIAGNOSTYKA ŹRÓDEŁ (zwinięta domyślnie) -->
+        <div id="divSecDiagnostics" class="div-box" style="margin:8px 0;display:none">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+            <div class="div-title">🔧 Diagnostyka źródeł danych dywidendowych</div>
+            <button class="btn-small" onclick="divRefreshDiagnostics()">Odśwież</button>
+          </div>
+          <div id="divDiagnosticsStatus" style="font-size:.72rem;color:var(--muted);margin-bottom:6px">Ładowanie diagnostyki z data/dividends.json…</div>
+          <div id="divDiagnosticsList" style="font-size:.72rem"></div>
         </div>
       </div>
 
@@ -2903,6 +3000,7 @@ async function divLoadData(){
     safeRender(divRenderCalendar);
     safeRender(divRenderTransactions);
     const el=$('divSyncStatus'); if(el) el.textContent='📡 Dane załadowane z data/dividends.json ('+window.dividendCatalog.length+' spółek)';
+    divPopulateRealDataPanel();
   }catch(e){
     console.warn('Błąd ładowania danych dywidendowych:', e.message);
     const el=$('divSyncStatus'); if(el) el.textContent='📡 Błąd ładowania danych: '+e.message;
@@ -3101,7 +3199,7 @@ function divOpenBuyDialog(ticker){
     '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
     '<div class="div-field"><label>Aktualna cena</label><span style="color:var(--text)">'+divPriceFmt(price, currency)+'</span></div>'+
     '<div class="div-field"><label>Waluta notowania</label><span style="color:var(--text)">'+currency+'</span></div>'+
-    '<div class="div-field"><label>Kurs USD/PLN</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
+    '<div class="div-field"><label>' + ( currency!==portCur ? 'Kurs '+currency+'/'+portCur : 'Kurs '+currency+'/'+portCur) + '</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
     '<div class="div-field"><label>Cena w walucie portfela</label><span style="color:var(--text)">'+divPriceFmt(priceInPortCur, portCur)+'</span></div>'+
     '</div>'+
     '<div class="div-grid">'+
@@ -3427,7 +3525,7 @@ function divAddCashDialog(){
     '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
     '<div class="div-field"><label>Kwota zasilenia</label><input type="number" id="cashAmount" step="0.01" min="0" value="0" oninput="divAddCashCalc()"></div>'+
     '<div class="div-field"><label>Waluta</label><select id="cashCurrency" onchange="divAddCashCalc()" style="width:100%"><option value="PLN">PLN</option><option value="USD">USD</option></select></div>'+
-    '<div class="div-field"><label>Kurs USD/PLN</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
+    '<div class="div-field"><label>' + ( cashCurrency!==portCur ? 'Kurs '+cashCurrency+'/'+portCur : 'Kurs '+cashCurrency+'/'+portCur) + '</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
     '</div>'+
     '<div class="div-grid" style="margin-top:8px;font-size:.72rem;color:var(--muted)">'+
     '<div class="div-field"><label>Kwota w walucie portfela</label><span id="cashConverted" style="color:var(--text);font-weight:600">—</span></div>'+
@@ -4156,18 +4254,18 @@ function divRenderHoldings(){
     const removeBtn = canSell ? '' : '<button class="btn-small secondary" onclick="divRemoveHolding('+i+')">Usuń</button>';
     const dlTxt = dl ? dl.date : '—';
     tr.innerHTML =
-      '<td><strong>'+h.name+'</strong></td>'+
-      '<td>'+h.ticker+'</td>'+
-      '<td>'+shares.toFixed(4)+'</td>'+
-      '<td>'+divPriceFmt(buyInPortCur, portCur)+'</td>'+
-      '<td>'+(h.buyDate?h.buyDate:'—')+'</td>'+
-      '<td>'+(h.commission?h.commission+'%':'0%')+'</td>'+
-      '<td>'+divPriceFmt(cost, portCur)+'</td>'+
-      '<td>'+divPriceFmt(value, portCur)+'</td>'+
+      '<td data-label="Spółka"><strong>'+h.name+'</strong></td>'+
+      '<td data-label="Ticker">'+h.ticker+'</td>'+
+      '<td data-label="Akcje">'+shares.toFixed(4)+'</td>'+
+      '<td data-label="Cena zakupu">'+divPriceFmt(buyInPortCur, portCur)+'</td>'+
+      '<td data-label="Data zakupu">'+(h.buyDate?h.buyDate:'—')+'</td>'+
+      '<td data-label="Prowizja">'+(h.commission?h.commission+'%':'0%')+'</td>'+
+      '<td data-label="Koszt zakupu">'+divPriceFmt(cost, portCur)+'</td>'+
+      '<td data-label="Wartość rynkowa">'+divPriceFmt(value, portCur)+'</td>'+
       '<td style="color:'+(gain>=0?'#10b981':'#f87171')+';">'+(gain>=0?'+':'')+divPriceFmt(gain, portCur)+'</td>'+
-      '<td>'+dlTxt+'</td>'+
-      '<td>'+divPriceFmt(net, portCur)+'</td>'+
-      '<td>'+actionBtns+removeBtn+'</td>';
+      '<td data-label="Najbliższy termin">'+dlTxt+'</td>'+
+      '<td data-label="Dywidenda netto">'+divPriceFmt(net, portCur)+'</td>'+
+      '<td data-label="Akcje">'+actionBtns+removeBtn+'</td>';
     body.appendChild(tr);
   });
   if(count) count.textContent = window.dividendHoldings.length+' spółek';
@@ -5218,6 +5316,8 @@ function dividendHubRenderDiagnostics(){
 </script>
 </body>
 </html>
+
+
 
 
 
