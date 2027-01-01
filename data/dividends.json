@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T20:05:53.518451Z",
+  "updatedAt": "2027-01-01T16:30:24.457211Z",
   "counts": {
     "companies": 213,
     "gpw": 128,
@@ -7,16 +7,16 @@
     "calendarEvents": 226
   },
   "fx": {
-    "USDPLN": 4.2052,
-    "EURPLN": 4.4329,
-    "updatedAt": "2026-12-31T20:05:53.518451Z"
+    "USDPLN": 4.203,
+    "EURPLN": 4.4317,
+    "updatedAt": "2027-01-01T16:30:24.457211Z"
   },
   "sources": [
     {
       "name": "Yahoo Finance (spółki)",
       "market": "GPW+USA",
       "status": "OK",
-      "fetchedAt": "2026-12-31T20:05:53.518451Z",
+      "fetchedAt": "2027-01-01T16:30:24.457211Z",
       "count": 213,
       "errors": 0,
       "error": null
@@ -25,7 +25,7 @@
       "name": "Yahoo Finance (kursy)",
       "market": "FX",
       "status": "OK",
-      "fetchedAt": "2026-12-31T20:05:53.518451Z",
+      "fetchedAt": "2027-01-01T16:30:24.457211Z",
       "count": 2,
       "error": null
     }
@@ -89,8 +89,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 35.095,
-      "dividendYield": 1.4247,
+      "price": 35.08,
+      "dividendYield": 1.4253,
       "consecutiveYears": 6,
       "dividendHistory": [
         {
@@ -1073,8 +1073,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 290.585,
-      "dividendYield": 2.9458,
+      "price": 290.78,
+      "dividendYield": 2.9438,
       "consecutiveYears": 14,
       "dividendHistory": [
         {
@@ -1401,8 +1401,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 110.25,
-      "dividendYield": 2.8209,
+      "price": 110.01,
+      "dividendYield": 2.827,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -2233,8 +2233,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 62.9,
-      "dividendYield": 4.1176,
+      "price": 62.85,
+      "dividendYield": 4.1209,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -2949,8 +2949,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Technology",
-      "price": 318.495,
-      "dividendYield": 2.7316,
+      "price": 317.76,
+      "dividendYield": 2.7379,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -3669,8 +3669,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 116.5,
-      "dividendYield": 2.5923,
+      "price": 116.69,
+      "dividendYield": 2.5881,
       "consecutiveYears": 43,
       "dividendHistory": [
         {
@@ -4665,8 +4665,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 469.7,
-      "dividendYield": 2.6528,
+      "price": 470.33,
+      "dividendYield": 2.6492,
       "consecutiveYears": 16,
       "dividendHistory": [
         {
@@ -5190,104 +5190,104 @@
       "currency": "PLN",
       "sector": "Technology",
       "price": 167.2,
-      "dividendYield": 2.2643,
+      "dividendYield": 2.2624,
       "consecutiveYears": 10,
       "dividendHistory": [
         {
           "date": "2012-06-11",
-          "amount": 0.168264
+          "amount": 0.16812
         },
         {
           "date": "2013-06-13",
-          "amount": 0.210331
+          "amount": 0.21015
         },
         {
           "date": "2014-06-16",
-          "amount": 0.252397
+          "amount": 0.25218
         },
         {
           "date": "2014-06-20",
-          "amount": 0.252397
+          "amount": 0.25218
         },
         {
           "date": "2017-06-20",
-          "amount": 0.126198
+          "amount": 0.12609
         },
         {
           "date": "2018-05-16",
-          "amount": 0.252397
+          "amount": 0.25218
         },
         {
           "date": "2018-12-06",
-          "amount": 0.210331
+          "amount": 0.21015
         },
         {
           "date": "2019-05-20",
-          "amount": 0.210331
+          "amount": 0.21015
         },
         {
           "date": "2019-12-06",
-          "amount": 0.252397
+          "amount": 0.25218
         },
         {
           "date": "2020-05-20",
-          "amount": 0.315496
+          "amount": 0.315225
         },
         {
           "date": "2020-12-04",
-          "amount": 0.420661
+          "amount": 0.4203
         },
         {
           "date": "2021-05-14",
-          "amount": 0.841322
+          "amount": 0.8406
         },
         {
           "date": "2021-11-17",
-          "amount": 0.841322
+          "amount": 0.8406
         },
         {
           "date": "2022-05-13",
-          "amount": 0.420661
+          "amount": 0.4203
         },
         {
           "date": "2022-11-16",
-          "amount": 0.841322
+          "amount": 0.8406
         },
         {
           "date": "2023-06-23",
-          "amount": 1.051653
+          "amount": 1.05075
         },
         {
           "date": "2023-11-24",
-          "amount": 0.841322
+          "amount": 0.8406
         },
         {
           "date": "2024-06-14",
-          "amount": 1.261983
+          "amount": 1.2609
         },
         {
           "date": "2024-11-22",
-          "amount": 0.841322
+          "amount": 0.8406
         },
         {
           "date": "2025-05-16",
-          "amount": 1.261983
+          "amount": 1.2609
         },
         {
           "date": "2025-11-14",
-          "amount": 0.841322
+          "amount": 0.8406
         },
         {
           "date": "2026-05-15",
-          "amount": 1.472314
+          "amount": 1.47105
         },
         {
           "date": "2026-11-13",
-          "amount": 1.472314
+          "amount": 1.47105
         }
       ],
       "dividendGrowth": 0.4,
-      "lastDividend": 1.472314,
+      "lastDividend": 1.47105,
       "error": null,
       "source": "kalendarz"
     },
@@ -5673,8 +5673,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Technology",
-      "price": 387.86,
-      "dividendYield": 0.856,
+      "price": 386.85,
+      "dividendYield": 0.8582,
       "consecutiveYears": 17,
       "dividendHistory": [
         {
@@ -5949,8 +5949,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 172.495,
-      "dividendYield": 2.8291,
+      "price": 173.28,
+      "dividendYield": 2.8163,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -6721,8 +6721,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 210.95,
-      "dividendYield": 1.9957,
+      "price": 211.2,
+      "dividendYield": 1.9934,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -7537,8 +7537,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 30.125,
-      "dividendYield": 5.5104,
+      "price": 30.27,
+      "dividendYield": 5.484,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -8205,8 +8205,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 26.91,
-      "dividendYield": 3.4522,
+      "price": 26.98,
+      "dividendYield": 3.4433,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -8933,8 +8933,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 75.84,
-      "dividendYield": 4.5359,
+      "price": 75.66,
+      "dividendYield": 4.5467,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -9461,8 +9461,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 13.375,
-      "dividendYield": 7.8505,
+      "price": 13.45,
+      "dividendYield": 7.8067,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -10225,8 +10225,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 566.8701,
-      "dividendYield": 1.1078,
+      "price": 567.74,
+      "dividendYield": 1.1061,
       "consecutiveYears": 45,
       "dividendHistory": [
         {
@@ -11085,8 +11085,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 363.655,
-      "dividendYield": 1.1082,
+      "price": 363.74,
+      "dividendYield": 1.1079,
       "consecutiveYears": 34,
       "dividendHistory": [
         {
@@ -11777,8 +11777,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 107.0362,
-      "dividendYield": 1.4266,
+      "price": 107.3,
+      "dividendYield": 1.4231,
       "consecutiveYears": 37,
       "dividendHistory": [
         {
@@ -12381,8 +12381,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 150.5,
-      "dividendYield": 2.0997,
+      "price": 150.23,
+      "dividendYield": 2.1034,
       "consecutiveYears": 30,
       "dividendHistory": [
         {
@@ -12869,8 +12869,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 178.6972,
-      "dividendYield": 2.1041,
+      "price": 179.13,
+      "dividendYield": 2.099,
       "consecutiveYears": 41,
       "dividendHistory": [
         {
@@ -13537,8 +13537,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 93.7681,
-      "dividendYield": 2.2502,
+      "price": 94.06,
+      "dividendYield": 2.2432,
       "consecutiveYears": 54,
       "dividendHistory": [
         {
@@ -14409,8 +14409,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 101.165,
-      "dividendYield": 4.9227,
+      "price": 101.58,
+      "dividendYield": 4.9025,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -15125,8 +15125,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 20.585,
-      "dividendYield": 8.7928,
+      "price": 20.83,
+      "dividendYield": 8.6894,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -15913,8 +15913,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 225.62,
-      "dividendYield": 1.0593,
+      "price": 225.65,
+      "dividendYield": 1.0592,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -16165,8 +16165,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Energy",
-      "price": 214.83,
-      "dividendYield": 4.1102,
+      "price": 215.87,
+      "dividendYield": 4.0904,
       "consecutiveYears": 43,
       "dividendHistory": [
         {
@@ -17325,8 +17325,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 149.825,
-      "dividendYield": 1.6019,
+      "price": 150.28,
+      "dividendYield": 1.597,
       "consecutiveYears": 55,
       "dividendHistory": [
         {
@@ -18221,8 +18221,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 614.93,
-      "dividendYield": 1.3172,
+      "price": 615.51,
+      "dividendYield": 1.329,
       "consecutiveYears": 55,
       "dividendHistory": [
         {
@@ -19092,10 +19092,14 @@
         {
           "date": "2026-09-30",
           "amount": 1.62
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 1.7
         }
       ],
-      "dividendGrowth": -0.25,
-      "lastDividend": 1.62,
+      "dividendGrowth": 0.0123,
+      "lastDividend": 1.7,
       "error": null,
       "source": "kalendarz"
     },
@@ -19349,8 +19353,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Communication Services",
-      "price": 132.675,
-      "dividendYield": 1.319,
+      "price": 133.12,
+      "dividendYield": 1.3146,
       "consecutiveYears": 4,
       "dividendHistory": [
         {
@@ -20001,8 +20005,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 190.75,
-      "dividendYield": 1.0957,
+      "price": 191.29,
+      "dividendYield": 1.0926,
       "consecutiveYears": 45,
       "dividendHistory": [
         {
@@ -20725,8 +20729,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 26.445,
-      "dividendYield": 5.294,
+      "price": 26.39,
+      "dividendYield": 5.305,
       "consecutiveYears": 8,
       "dividendHistory": [
         {
@@ -20865,8 +20869,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 244.16,
-      "dividendYield": 3.1701,
+      "price": 244.79,
+      "dividendYield": 3.1619,
       "consecutiveYears": 32,
       "dividendHistory": [
         {
@@ -21322,28 +21326,28 @@
       "currency": "PLN",
       "sector": "Consumer Cyclical",
       "price": 8.14,
-      "dividendYield": 7.6269,
+      "dividendYield": 7.6221,
       "consecutiveYears": 3,
       "dividendHistory": [
         {
           "date": "2011-01-12",
-          "amount": 0.075387
+          "amount": 0.075339
         },
         {
           "date": "2024-12-19",
-          "amount": 0.310416
+          "amount": 0.310219
         },
         {
           "date": "2025-12-18",
-          "amount": 0.310416
+          "amount": 0.310219
         },
         {
           "date": "2026-12-18",
-          "amount": 0.310416
+          "amount": 0.310219
         }
       ],
       "dividendGrowth": 0.0,
-      "lastDividend": 0.310416,
+      "lastDividend": 0.310219,
       "error": null,
       "source": "kalendarz"
     },
@@ -21597,8 +21601,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 299.24,
-      "dividendYield": 1.2532,
+      "price": 299.56,
+      "dividendYield": 1.2518,
       "consecutiveYears": 41,
       "dividendHistory": [
         {
@@ -22261,8 +22265,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Utilities",
-      "price": 115.89,
-      "dividendYield": 3.7984,
+      "price": 115.8,
+      "dividendYield": 3.8014,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -23397,8 +23401,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 158.77,
-      "dividendYield": 1.773,
+      "price": 159.45,
+      "dividendYield": 1.7654,
       "consecutiveYears": 55,
       "dividendHistory": [
         {
@@ -24341,8 +24345,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Real Estate",
-      "price": 271.115,
-      "dividendYield": 4.7618,
+      "price": 271.7,
+      "dividendYield": 4.7516,
       "consecutiveYears": 32,
       "dividendHistory": [
         {
@@ -24857,8 +24861,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 203.1,
-      "dividendYield": 1.1768,
+      "price": 203.53,
+      "dividendYield": 1.1743,
       "consecutiveYears": 34,
       "dividendHistory": [
         {
@@ -25145,8 +25149,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 12.385,
-      "dividendYield": 4.8446,
+      "price": 12.39,
+      "dividendYield": 4.8426,
       "consecutiveYears": 15,
       "dividendHistory": [
         {
@@ -25905,8 +25909,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 50.815,
-      "dividendYield": 2.4009,
+      "price": 50.83,
+      "dividendYield": 2.4002,
       "consecutiveYears": 36,
       "dividendHistory": [
         {
@@ -26309,8 +26313,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 56.605,
-      "dividendYield": 1.325,
+      "price": 56.3,
+      "dividendYield": 1.3321,
       "consecutiveYears": 9,
       "dividendHistory": [
         {
@@ -26881,8 +26885,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 90.269,
-      "dividendYield": 0.9638,
+      "price": 90.31,
+      "dividendYield": 0.9633,
       "consecutiveYears": 5,
       "dividendHistory": [
         {
@@ -27069,8 +27073,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Communication Services",
-      "price": 280.415,
-      "dividendYield": 0.3851,
+      "price": 281.25,
+      "dividendYield": 0.384,
       "consecutiveYears": 3,
       "dividendHistory": [
         {
@@ -27169,8 +27173,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 115.77,
-      "dividendYield": 4.5625,
+      "price": 116.59,
+      "dividendYield": 4.5304,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -28057,8 +28061,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 1395.73,
-      "dividendYield": 0.859,
+      "price": 1394.47,
+      "dividendYield": 0.8598,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -28745,8 +28749,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 318.855,
-      "dividendYield": 3.6443,
+      "price": 319.86,
+      "dividendYield": 3.6328,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -29413,8 +29417,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 18.555,
-      "dividendYield": 7.8793,
+      "price": 18.64,
+      "dividendYield": 7.8433,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -30073,8 +30077,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Technology",
-      "price": 279.21,
-      "dividendYield": 3.0192,
+      "price": 279.22,
+      "dividendYield": 3.0191,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -31322,48 +31326,48 @@
       "currency": "PLN",
       "sector": "Consumer Defensive",
       "price": 22.8,
-      "dividendYield": 29.1701,
+      "dividendYield": 29.1559,
       "consecutiveYears": 2,
       "dividendHistory": [
         {
           "date": "2017-09-19",
-          "amount": 0.221692
+          "amount": 0.221585
         },
         {
           "date": "2018-09-06",
-          "amount": 1.507509
+          "amount": 1.506778
         },
         {
           "date": "2019-08-21",
-          "amount": 1.995232
+          "amount": 1.994265
         },
         {
           "date": "2020-08-20",
-          "amount": 0.798093
+          "amount": 0.797706
         },
         {
           "date": "2021-05-26",
-          "amount": 2.748987
+          "amount": 2.747654
         },
         {
           "date": "2021-11-22",
-          "amount": 0.709416
+          "amount": 0.709072
         },
         {
           "date": "2025-05-28",
-          "amount": 2.793325
+          "amount": 2.791971
         },
         {
           "date": "2025-11-19",
-          "amount": 1.551848
+          "amount": 1.551095
         },
         {
           "date": "2026-05-20",
-          "amount": 2.305602
+          "amount": 2.304484
         }
       ],
       "dividendGrowth": -0.4694,
-      "lastDividend": 2.305602,
+      "lastDividend": 2.304484,
       "error": null,
       "source": "kalendarz"
     },
@@ -31845,8 +31849,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 271.53,
-      "dividendYield": 3.0052,
+      "price": 272.77,
+      "dividendYield": 3.0319,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -32488,9 +32492,13 @@
         {
           "date": "2026-09-30",
           "amount": 1.72
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 1.72
         }
       ],
-      "dividendGrowth": -0.2058,
+      "dividendGrowth": 0.0707,
       "lastDividend": 1.72,
       "error": null,
       "source": "kalendarz"
@@ -32573,8 +32581,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 256.595,
-      "dividendYield": 2.5799,
+      "price": 257.09,
+      "dividendYield": 2.575,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -33721,8 +33729,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 98.94,
-      "dividendYield": 6.4484,
+      "price": 99.18,
+      "dividendYield": 6.4327,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -34465,8 +34473,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 93.33,
-      "dividendYield": 2.818,
+      "price": 93.24,
+      "dividendYield": 2.8207,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -35522,76 +35530,76 @@
       "currency": "PLN",
       "sector": "Healthcare",
       "price": 1140.0,
-      "dividendYield": 6.7479,
+      "dividendYield": 6.7447,
       "consecutiveYears": 15,
       "dividendHistory": [
         {
           "date": "2012-07-10",
-          "amount": 6.650685
+          "amount": 6.647551
         },
         {
           "date": "2013-07-05",
-          "amount": 7.138402
+          "amount": 7.135037
         },
         {
           "date": "2014-07-07",
-          "amount": 9.310959
+          "amount": 9.30657
         },
         {
           "date": "2015-06-22",
-          "amount": 9.754338
+          "amount": 9.749741
         },
         {
           "date": "2015-08-24",
-          "amount": 11.084475
+          "amount": 11.07925
         },
         {
           "date": "2016-07-11",
-          "amount": 11.749544
+          "amount": 11.744006
         },
         {
           "date": "2017-07-18",
-          "amount": 12.192923
+          "amount": 12.187176
         },
         {
           "date": "2018-07-17",
-          "amount": 12.857992
+          "amount": 12.851931
         },
         {
           "date": "2019-07-16",
-          "amount": 14.188128
+          "amount": 14.181441
         },
         {
           "date": "2020-07-21",
-          "amount": 18.843609
+          "amount": 18.834726
         },
         {
           "date": "2021-07-20",
-          "amount": 22.168951
+          "amount": 22.1585
         },
         {
           "date": "2022-07-19",
-          "amount": 24.96224
+          "amount": 24.950472
         },
         {
           "date": "2023-07-18",
-          "amount": 29.263016
+          "amount": 29.249222
         },
         {
           "date": "2024-07-23",
-          "amount": 33.253426
+          "amount": 33.23775
         },
         {
           "date": "2025-07-22",
-          "amount": 36.57877
+          "amount": 36.561527
         },
         {
           "date": "2026-07-21",
-          "amount": 40.347492
+          "amount": 40.328472
         }
       ],
       "dividendGrowth": 0.103,
-      "lastDividend": 40.347492,
+      "lastDividend": 40.328472,
       "error": null,
       "source": "kalendarz"
     },
@@ -35913,8 +35921,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 499.845,
-      "dividendYield": 1.5805,
+      "price": 499.12,
+      "dividendYield": 1.5828,
       "consecutiveYears": 35,
       "dividendHistory": [
         {
@@ -36533,8 +36541,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 211.95,
-      "dividendYield": 2.878,
+      "price": 212.71,
+      "dividendYield": 2.8678,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -37337,8 +37345,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 47.58,
-      "dividendYield": 8.6801,
+      "price": 47.43,
+      "dividendYield": 8.7076,
       "consecutiveYears": 16,
       "dividendHistory": [
         {
@@ -37717,8 +37725,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 287.5251,
-      "dividendYield": 3.2588,
+      "price": 288.55,
+      "dividendYield": 3.2473,
       "consecutiveYears": 51,
       "dividendHistory": [
         {
@@ -38453,8 +38461,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 92.2904,
-      "dividendYield": 3.8791,
+      "price": 92.6,
+      "dividendYield": 3.8661,
       "consecutiveYears": 45,
       "dividendHistory": [
         {
@@ -39249,8 +39257,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 185.55,
-      "dividendYield": 2.0749,
+      "price": 185.69,
+      "dividendYield": 2.0733,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -40406,84 +40414,84 @@
       "currency": "PLN",
       "sector": "Energy",
       "price": 59.65,
-      "dividendYield": 6.4921,
+      "dividendYield": 6.4953,
       "consecutiveYears": 6,
       "dividendHistory": [
         {
           "date": "2005-06-03",
-          "amount": 0.255189
+          "amount": 0.255314
         },
         {
           "date": "2006-05-09",
-          "amount": 0.489495
+          "amount": 0.489736
         },
         {
           "date": "2007-05-14",
-          "amount": 0.774254
+          "amount": 0.774635
         },
         {
           "date": "2008-07-07",
-          "amount": 1.346455
+          "amount": 1.347117
         },
         {
           "date": "2012-06-13",
-          "amount": 0.692829
+          "amount": 0.69317
         },
         {
           "date": "2013-05-28",
-          "amount": 0.704444
+          "amount": 0.70479
         },
         {
           "date": "2014-05-27",
-          "amount": 0.899456
+          "amount": 0.899898
         },
         {
           "date": "2015-05-26",
-          "amount": 0.740005
+          "amount": 0.740368
         },
         {
           "date": "2016-05-31",
-          "amount": 0.864246
+          "amount": 0.86467
         },
         {
           "date": "2017-05-09",
-          "amount": 0.952652
+          "amount": 0.95312
         },
         {
           "date": "2018-05-04",
-          "amount": 1.554728
+          "amount": 1.555492
         },
         {
           "date": "2019-06-17",
-          "amount": 1.737637
+          "amount": 1.738491
         },
         {
           "date": "2021-08-10",
-          "amount": 1.158668
+          "amount": 1.159238
         },
         {
           "date": "2022-07-20",
-          "amount": 3.690131
+          "amount": 3.691945
         },
         {
           "date": "2023-07-20",
-          "amount": 4.319826
+          "amount": 4.321949
         },
         {
           "date": "2024-05-24",
-          "amount": 3.048485
+          "amount": 3.049984
         },
         {
           "date": "2025-06-04",
-          "amount": 3.353334
+          "amount": 3.354982
         },
         {
           "date": "2026-09-15",
-          "amount": 3.872552
+          "amount": 3.874455
         }
       ],
       "dividendGrowth": 0.1548,
-      "lastDividend": 3.872552,
+      "lastDividend": 3.874455,
       "error": null,
       "source": "kalendarz"
     },
@@ -40577,8 +40585,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 136.86,
-      "dividendYield": 3.1273,
+      "price": 137.39,
+      "dividendYield": 3.1152,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -41621,8 +41629,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Technology",
-      "price": 456.38,
-      "dividendYield": 1.0123,
+      "price": 457.31,
+      "dividendYield": 1.0103,
       "consecutiveYears": 24,
       "dividendHistory": [
         {
@@ -42085,8 +42093,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Utilities",
-      "price": 82.26,
-      "dividendYield": 3.0294,
+      "price": 82.25,
+      "dividendYield": 3.0298,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -42801,8 +42809,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 106.325,
-      "dividendYield": 1.2133,
+      "price": 105.95,
+      "dividendYield": 1.2176,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -43573,8 +43581,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 32.245,
-      "dividendYield": 6.3576,
+      "price": 32.44,
+      "dividendYield": 6.3194,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -44289,8 +44297,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 273.81,
-      "dividendYield": 1.019,
+      "price": 273.97,
+      "dividendYield": 1.0293,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -44984,10 +44992,14 @@
         {
           "date": "2026-09-30",
           "amount": 0.56
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 0.58
         }
       ],
-      "dividendGrowth": -0.2398,
-      "lastDividend": 0.56,
+      "dividendGrowth": 0.0226,
+      "lastDividend": 0.58,
       "error": null,
       "source": "kalendarz"
     },
@@ -45245,8 +45257,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Real Estate",
-      "price": 57.765,
-      "dividendYield": 5.6332,
+      "price": 57.68,
+      "dividendYield": 6.1182,
       "consecutiveYears": 33,
       "dividendHistory": [
         {
@@ -46788,10 +46800,14 @@
         {
           "date": "2026-11-30",
           "amount": 0.274
+        },
+        {
+          "date": "2026-12-31",
+          "amount": 0.275
         }
       ],
-      "dividendGrowth": -0.145,
-      "lastDividend": 0.274,
+      "dividendGrowth": -0.0662,
+      "lastDividend": 0.275,
       "error": null,
       "source": "kalendarz"
     },
@@ -47098,20 +47114,20 @@
       "currency": "PLN",
       "sector": "Consumer Defensive",
       "price": 49.1,
-      "dividendYield": 1.4267,
+      "dividendYield": 1.4261,
       "consecutiveYears": 2,
       "dividendHistory": [
         {
           "date": "2025-03-18",
-          "amount": 0.274884
+          "amount": 0.274765
         },
         {
           "date": "2026-03-17",
-          "amount": 0.425627
+          "amount": 0.425443
         }
       ],
       "dividendGrowth": 0.5484,
-      "lastDividend": 0.425627,
+      "lastDividend": 0.425443,
       "error": null,
       "source": "kalendarz"
     },
@@ -47293,8 +47309,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 138.9701,
-      "dividendYield": 5.2429,
+      "price": 139.26,
+      "dividendYield": 5.2319,
       "consecutiveYears": 55,
       "dividendHistory": [
         {
@@ -48189,8 +48205,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 26.3051,
-      "dividendYield": 8.1733,
+      "price": 26.41,
+      "dividendYield": 8.1409,
       "consecutiveYears": 55,
       "dividendHistory": [
         {
@@ -49077,8 +49093,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 172.36,
-      "dividendYield": 3.122,
+      "price": 172.63,
+      "dividendYield": 3.1171,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -50465,8 +50481,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 63.85,
-      "dividendYield": 2.083,
+      "price": 63.99,
+      "dividendYield": 2.0784,
       "consecutiveYears": 37,
       "dividendHistory": [
         {
@@ -51065,8 +51081,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 113.4,
-      "dividendYield": 3.1834,
+      "price": 113.74,
+      "dividendYield": 3.1739,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -51857,8 +51873,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Technology",
-      "price": 157.11,
-      "dividendYield": 2.8897,
+      "price": 158.28,
+      "dividendYield": 2.8683,
       "consecutiveYears": 24,
       "dividendHistory": [
         {
@@ -52333,8 +52349,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 77.74,
-      "dividendYield": 7.8853,
+      "price": 77.71,
+      "dividendYield": 7.8883,
       "consecutiveYears": 37,
       "dividendHistory": [
         {
@@ -52638,64 +52654,64 @@
       "currency": "PLN",
       "sector": "Financial Services",
       "price": 47.775,
-      "dividendYield": 3.4055,
+      "dividendYield": 3.4044,
       "consecutiveYears": 6,
       "dividendHistory": [
         {
           "date": "2019-10-30",
-          "amount": 0.424841
+          "amount": 0.424703
         },
         {
           "date": "2021-04-30",
-          "amount": 0.121911
+          "amount": 0.121872
         },
         {
           "date": "2021-10-29",
-          "amount": 0.215007
+          "amount": 0.214937
         },
         {
           "date": "2022-04-28",
-          "amount": 0.228307
+          "amount": 0.228233
         },
         {
           "date": "2022-10-28",
-          "amount": 0.258452
+          "amount": 0.258368
         },
         {
           "date": "2023-04-27",
-          "amount": 0.263772
+          "amount": 0.263686
         },
         {
           "date": "2023-10-31",
-          "amount": 0.359084
+          "amount": 0.358968
         },
         {
           "date": "2024-04-29",
-          "amount": 0.421148
+          "amount": 0.421011
         },
         {
           "date": "2024-10-30",
-          "amount": 0.443314
+          "amount": 0.44317
         },
         {
           "date": "2025-04-29",
-          "amount": 0.487645
+          "amount": 0.487487
         },
         {
           "date": "2025-10-30",
-          "amount": 0.509811
+          "amount": 0.509645
         },
         {
           "date": "2026-04-30",
-          "amount": 0.554142
+          "amount": 0.553963
         },
         {
           "date": "2026-10-29",
-          "amount": 0.563009
+          "amount": 0.562826
         }
       ],
       "dividendGrowth": 0.12,
-      "lastDividend": 0.563009,
+      "lastDividend": 0.562826,
       "error": null,
       "source": "kalendarz"
     },
@@ -52705,8 +52721,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 105.17,
-      "dividendYield": 2.9571,
+      "price": 105.71,
+      "dividendYield": 2.942,
       "consecutiveYears": 17,
       "dividendHistory": [
         {
@@ -53121,8 +53137,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 331.78,
-      "dividendYield": 1.2026,
+      "price": 333.03,
+      "dividendYield": 1.1981,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -53801,8 +53817,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 128.17,
-      "dividendYield": 4.3224,
+      "price": 128.47,
+      "dividendYield": 4.3123,
       "consecutiveYears": 27,
       "dividendHistory": [
         {
@@ -54577,8 +54593,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 465.34,
-      "dividendYield": 1.0065,
+      "price": 466.76,
+      "dividendYield": 1.0034,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -55505,8 +55521,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Industrials",
-      "price": 96.37,
-      "dividendYield": 4.3271,
+      "price": 96.9,
+      "dividendYield": 4.3034,
       "consecutiveYears": 42,
       "dividendHistory": [
         {
@@ -56193,8 +56209,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Communication Services",
-      "price": 24.175,
-      "dividendYield": 5.7497,
+      "price": 24.27,
+      "dividendYield": 5.7272,
       "consecutiveYears": 43,
       "dividendHistory": [
         {
@@ -56941,8 +56957,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 156.33,
-      "dividendYield": 3.6717,
+      "price": 156.95,
+      "dividendYield": 3.6572,
       "consecutiveYears": 44,
       "dividendHistory": [
         {
@@ -57657,8 +57673,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Cyclical",
-      "price": 138.405,
-      "dividendYield": 1.6546,
+      "price": 138.42,
+      "dividendYield": 1.6544,
       "consecutiveYears": 40,
       "dividendHistory": [
         {
@@ -58445,8 +58461,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 91.59,
-      "dividendYield": 5.6775,
+      "price": 91.92,
+      "dividendYield": 5.6571,
       "consecutiveYears": 41,
       "dividendHistory": [
         {
@@ -59141,8 +59157,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Technology",
-      "price": 282.235,
-      "dividendYield": 2.5511,
+      "price": 283.62,
+      "dividendYield": 2.5386,
       "consecutiveYears": 55,
       "dividendHistory": [
         {
@@ -60174,84 +60190,84 @@
       "currency": "PLN",
       "sector": "Financial Services",
       "price": 368.5,
-      "dividendYield": 7.401,
+      "dividendYield": 7.3991,
       "consecutiveYears": 6,
       "dividendHistory": [
         {
           "date": "2009-05-18",
-          "amount": 5.556779
+          "amount": 5.5553
         },
         {
           "date": "2010-05-24",
-          "amount": 6.668133
+          "amount": 6.666359
         },
         {
           "date": "2011-05-23",
-          "amount": 4.913081
+          "amount": 4.911773
         },
         {
           "date": "2013-05-20",
-          "amount": 2.000439
+          "amount": 1.999907
         },
         {
           "date": "2014-05-19",
-          "amount": 2.222713
+          "amount": 2.222121
         },
         {
           "date": "2015-05-18",
-          "amount": 2.667255
+          "amount": 2.666545
         },
         {
           "date": "2016-04-18",
-          "amount": 2.667255
+          "amount": 2.666545
         },
         {
           "date": "2018-04-23",
-          "amount": 1.418521
+          "amount": 1.418144
         },
         {
           "date": "2019-04-23",
-          "amount": 1.196878
+          "amount": 1.196559
         },
         {
           "date": "2021-04-19",
-          "amount": 0.531946
+          "amount": 0.531804
         },
         {
           "date": "2022-04-19",
-          "amount": 2.384889
+          "amount": 2.384255
         },
         {
           "date": "2023-04-24",
-          "amount": 4.376139
+          "amount": 4.374975
         },
         {
           "date": "2024-04-22",
-          "amount": 7.992039
+          "amount": 7.989912
         },
         {
           "date": "2024-11-18",
-          "amount": 4.10529
+          "amount": 4.104197
         },
         {
           "date": "2025-04-22",
-          "amount": 6.544704
+          "amount": 6.542962
         },
         {
           "date": "2025-11-24",
-          "amount": 6.331039
+          "amount": 6.329354
         },
         {
           "date": "2026-04-20",
-          "amount": 7.6281
+          "amount": 7.62607
         },
         {
           "date": "2026-11-23",
-          "amount": 13.313712
+          "amount": 13.310169
         }
       ],
       "dividendGrowth": 0.6265,
-      "lastDividend": 13.313712,
+      "lastDividend": 13.310169,
       "error": null,
       "source": "kalendarz"
     },
@@ -60261,8 +60277,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Healthcare",
-      "price": 348.79,
-      "dividendYield": 3.2627,
+      "price": 350.1,
+      "dividendYield": 3.2505,
       "consecutiveYears": 37,
       "dividendHistory": [
         {
@@ -60629,8 +60645,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Financial Services",
-      "price": 435.36,
-      "dividendYield": 0.7947,
+      "price": 434.24,
+      "dividendYield": 0.7968,
       "consecutiveYears": 19,
       "dividendHistory": [
         {
@@ -60941,8 +60957,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Basic Materials",
-      "price": 9.5458,
-      "dividendYield": 14.8233,
+      "price": 9.55,
+      "dividendYield": 14.8168,
       "consecutiveYears": 25,
       "dividendHistory": [
         {
@@ -61429,8 +61445,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Communication Services",
-      "price": 50.98,
-      "dividendYield": 6.8733,
+      "price": 51.16,
+      "dividendYield": 6.8491,
       "consecutiveYears": 43,
       "dividendHistory": [
         {
@@ -62205,8 +62221,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Consumer Defensive",
-      "price": 123.07,
-      "dividendYield": 0.997,
+      "price": 123.21,
+      "dividendYield": 0.9959,
       "consecutiveYears": 53,
       "dividendHistory": [
         {
@@ -63201,8 +63217,8 @@
       "market": "USA",
       "currency": "USD",
       "sector": "Energy",
-      "price": 162.97,
-      "dividendYield": 2.5526,
+      "price": 163.73,
+      "dividendYield": 2.5408,
       "consecutiveYears": 65,
       "dividendHistory": [
         {
@@ -64406,16 +64422,16 @@
       "currency": "PLN",
       "sector": "Consumer Defensive",
       "price": 31.5,
-      "dividendYield": 1.6887,
+      "dividendYield": 1.6883,
       "consecutiveYears": 1,
       "dividendHistory": [
         {
           "date": "2026-07-24",
-          "amount": 0.531948
+          "amount": 0.531804
         }
       ],
       "dividendGrowth": null,
-      "lastDividend": 0.531948,
+      "lastDividend": 0.531804,
       "error": null,
       "source": "kalendarz"
     },
