@@ -422,6 +422,86 @@ function divDaysToDeadline(ticker){
   return divDaysBetween(divCalendarToday(), dl.date);
 }
 
+// Dodaje m miesięcy do daty YYYY-MM-DD (zachowuje dzień, clamp do ostatniego dnia miesiąca)
+function divAddMonths(dateStr, m){
+  if(!dateStr) return "";
+  const parts = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!parts) return dateStr;
+  let y = parseInt(parts[1],10), mo = parseInt(parts[2],10), d = parseInt(parts[3],10);
+  mo += m;
+  while(mo > 12){ y++; mo -= 12; }
+  while(mo < 1){ y--; mo += 12; }
+  const last = new Date(y, mo, 0).getDate();
+  d = Math.min(d, last);
+  return String(y).padStart(4,"0")+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+}
+
+// Czy ogłoszone wypłaty kwalifikują się dla tej pozycji (buyDate <= lastBuyDate; brak buyDate = kwalifikuje)
+function divDividendEligible(ev, buyDate){
+  if(ev.type!=='POTWIERDZONE' && ev.type!=='OGŁOSZONA') return false;
+  if(!ev.paymentDate_parsed) return false;
+  if(buyDate && ev.lastPurchaseDate_parsed && buyDate > ev.lastPurchaseDate_parsed) return false;
+  return true;
+}
+
+// Lista nadchodzących wypłat dla pozycji (ogłoszone, kolejne 12 miesięcy), każda osobno.
+function divGetUpcomingDividends(ticker, buyDate){
+  const now = divCalendarToday();
+  const end = divAddMonths(now, 12);
+  const out = [];
+  (window.dividendCalendarData||[]).forEach(function(ev){
+    if(ev.ticker!==ticker) return;
+    if(!divDividendEligible(ev, buyDate)) return;
+    if(ev.paymentDate_parsed < now || ev.paymentDate_parsed > end) return;
+    out.push({lastBuyDate: ev.lastPurchaseDate_parsed||"", payDate: ev.paymentDate_parsed, amount: ev.amount||0, currency: ev.currency||"PLN"});
+  });
+  out.sort(function(a,b){ return a.payDate.localeCompare(b.payDate); });
+  return out;
+}
+
+// Suma ogłoszonych dywidend (brutto, w walorze waluty pozycji) z kolejnych 12 miesięcy dla pozycji.
+function divGetUpcomingDividendSum(ticker, buyDate){
+  return divGetUpcomingDividends(ticker, buyDate).reduce(function(s,ev){ return s + (ev.amount||0); }, 0);
+}
+
+// Dywidenda na akcję dla danego miesiąca prognozy (miesiąc 0-based od startu symulacji).
+function divGetAnnouncedMonthly(ticker, buyDate, monthIdx, refDate){
+  if(!refDate) refDate = divCalendarToday();
+  const start = divAddMonths(refDate, monthIdx);
+  const end = divAddMonths(refDate, monthIdx+1);
+  let sum = 0;
+  (window.dividendCalendarData||[]).forEach(function(ev){
+    if(ev.ticker!==ticker) return;
+    if(!divDividendEligible(ev, buyDate)) return;
+    if(ev.paymentDate_parsed < start || ev.paymentDate_parsed >= end) return;
+    sum += (ev.amount||0);
+  });
+  return sum;
+}
+
+// Całkowita dywidenda z 12 miesięcy na akcję (do wyświetlania stopy): ogłoszone lub szacunek z historii.
+function divGetDividend12m(ticker, buyDate, refDate){
+  if(!refDate) refDate = divCalendarToday();
+  let announced = 0;
+  const now = refDate;
+  const end = divAddMonths(now, 12);
+  (window.dividendCalendarData||[]).forEach(function(ev){
+    if(ev.ticker!==ticker) return;
+    if(!divDividendEligible(ev, buyDate)) return;
+    if(ev.paymentDate_parsed < now || ev.paymentDate_parsed > end) return;
+    announced += (ev.amount||0);
+  });
+  if(announced > 0) return announced;
+  const cat = divGetCompany(ticker);
+  const annual = (cat && cat.annualDividendSum != null) ? cat.annualDividendSum : null;
+  if(annual != null && annual > 0) return annual;
+  const yield_ = (cat && cat.dividendYield != null) ? cat.dividendYield : 0;
+  const price = (cat && cat.price != null) ? cat.price : 0;
+  return yield_ * price / 100;
+}
+
+
+
 
 function divOpenAddStock(ticker){
   // Jeśli podano ticker – dodaj spółkę bezpośrednio do portfela (bez modalu)
@@ -1878,7 +1958,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
 
         <div class="table-box" style="max-height:340px">
           <table class="div-table holdings-table">
-            <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Data zakupu</th><th>Prowizja</th><th>Koszt zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Najbliższy termin</th><th>Dywidenda netto</th><th>Akcje</th></tr></thead>
+            <thead><tr><th>Spółka</th><th>Ticker</th><th>Akcje</th><th>Cena zakupu</th><th>Data zakupu</th><th>Prowizja</th><th>Koszt zakupu</th><th>Wartość rynkowa</th><th>Zysk/strata</th><th>Najbliższy termin</th><th>Dywidenda netto</th><th>Nadchodzące wypłaty</th><th>Akcje</th></tr></thead>
             <tbody id="divHoldingsBody"></tbody>
           </table>
         </div>
@@ -1939,6 +2019,7 @@ body{font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
           <div class="div-grid">
             <div class="div-field"><label>Wzrost ceny akcji (%/rok)</label><input type="number" id="divPriceGrowth" value="6" step="0.1" oninput="divMarkDirty()"></div>
             <div class="div-field"><label>Wzrost dywidendy (%/rok)</label><input type="number" id="divDivGrowth" value="3" step="0.1" oninput="divMarkDirty()"></div>
+            <div class="div-field"><label>Maks. stopa dywidendy w prognozie (%)</label><input type="number" id="divMaxYieldForecast" value="8" step="0.1" oninput="divMarkDirty()"></div>
             <div class="div-field"><label>Inflacja (%/rok)</label><input type="number" id="divInflation" value="3" step="0.1" oninput="divMarkDirty()"></div>
             <div class="div-field"><label>Podatek USA u źródła (%)</label><input type="number" id="divUsWht" value="15" step="0.1" oninput="divMarkDirty()"></div>
           </div>
@@ -2231,7 +2312,7 @@ const ALL_IDS = [
   'ssStart','ssMonthly','ssRate',
   'cashStart','cashMonthly','cashFxGain',
   'goldStart','goldMonthly','goldRealRet',
-  'divStartCapital','divMonthlyContrib','divAnnualContrib','divPortfolioCurrency','divTaxRate','divFeeRate','divFxCost','divReinvest',
+  'divStartCapital','divMonthlyContrib','divAnnualContrib','divPortfolioCurrency','divTaxRate','divFeeRate','divFxCost','divReinvest','divMaxYieldForecast',
   'divMode','divRetireYear','divPriceGrowth','divDivGrowth','divInflation','divUsWht','divFtc','divWrapper',
   'divMarketFilter','divStatusFilter','divSearch',
   'divStartCapital2','divMonthlyContrib2','divMode2'
@@ -2299,6 +2380,8 @@ function dividendPortfolioCalc(){
     if(cur==='PLN' && portCur==='USD') return quote / fx;
     return quote;
   };
+  // Pozycja bez uzupełnionej ceny zakupu nie wlicza się do wartości, dywidend, KPI ani prognozy.
+  const hasBuyPrice = (h)=>(h.buyPrice||0) > 0;
 
   const annualDivPerShare = (h)=>{
     const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
@@ -2310,8 +2393,8 @@ function dividendPortfolioCalc(){
     return yield_ * price / 100;
   };
 
-  // Wartość rynkowa pozycji + dostępna gotówka = łączna wartość portfela
-  const holdingsMarketValue = holdings.reduce((sum,h)=> sum + priceInPortCur(h)*(h.shares||0), 0);
+  // Wartość rynkowa pozycji + dostępna gotówka = łączna wartość portfela (tylko pozycje z ceną zakupu)
+  const holdingsMarketValue = holdings.reduce((sum,h)=> hasBuyPrice(h) ? sum + priceInPortCur(h)*(h.shares||0) : sum, 0);
   const cashAvailable = window.dividendCash.available || 0;
   const cashUsed = window.dividendCash.used || 0;
 
@@ -2364,28 +2447,49 @@ function dividendPortfolioCalc(){
 
       // Kapitał startowy już został dodany do gotówki na starcie – nie doliczaj ponownie
 
-      // Wzrost ceny akcji (tylko pozycje, nie gotówka)
-      const positionsValue = holdings.reduce((sum,h)=> sum + priceInPortCur(h)*(h.shares||0), 0);
+      // Wzrost ceny akcji (tylko pozycje z ceną zakupu, nie gotówka)
+      const positionsValue = holdings.reduce((sum,h)=> hasBuyPrice(h) ? sum + priceInPortCur(h)*(h.shares||0) : sum, 0);
       const grownPositions = positionsValue * (1+mPrice);
       portfolioValue = grownPositions + cash;
 
-      // Dywidenda miesięczna brutto — z rzeczywistej rocznej dywidendy na akcję z katalogu
+      // Maks. stopa dywidendy w prognozie (%); od drugiego roku ograniczona
+      const maxYield = (num('divMaxYieldForecast')||8) / 100;
+      let forecastYieldCapped = false;
+
+      // Dywidenda miesięczna brutto — kalendarz ogłoszonych wypłat (miesiące 1-12), potem szacunek z historii
       let portfolioDivGross = 0;
       const hasUsd = holdings.some(h=>( (window.dividendCatalog.find(c=>c.ticker===h.ticker)||{currency:h.currency}).currency || h.currency || 'PLN') === 'USD');
+      const refDate = String(currentYear)+'-01-01';
       for(let hi=0; hi<holdings.length; hi++){
         const h = holdings[hi];
+        if(!hasBuyPrice(h)) continue;
         const shares = sharesByHolding[hi].shares;
-        const divPerShare = annualDivPerShare(h) * Math.pow(1+divGrowth, monthsElapsed/12);
-        const divGrossHolding = shares * divPerShare;
-        const monthlyGrossHolding = divGrossHolding / 12;
-        let monthlyInPortCur = monthlyGrossHolding;
         const cat = window.dividendCatalog.find(c=>c.ticker===h.ticker);
         const cur = (cat && cat.currency) ? cat.currency : (h.currency||'PLN');
+        let divPerShareMonth = 0;
+        if(monthsElapsed <= 12){
+          const ann = divGetAnnouncedMonthly(h.ticker, h.buyDate||'', monthsElapsed-1, refDate);
+          if(ann > 0){ divPerShareMonth = ann; } // ogłoszona wypłata w tym miesiącu
+          else { divPerShareMonth = annualDivPerShare(h)/12; } // lukę wypełnia szacunek z historii
+        } else {
+          // od drugiego roku: szacunek z historii ograniczony limitem stopy dywidendy
+          let annualEst = annualDivPerShare(h);
+          const price = priceInPortCur(h);
+          const capped = Math.min(annualEst, maxYield * price);
+          if(capped < annualEst) forecastYieldCapped = true;
+          divPerShareMonth = capped / 12;
+        }
+        // wzrost dywidendy w czasie dotyczy tylko części szacowanej z historii
+        const growthFactor = (monthsElapsed <= 12 && divGetAnnouncedMonthly(h.ticker, h.buyDate||'', monthsElapsed-1, refDate) > 0) ? 1 : Math.pow(1+divGrowth, monthsElapsed/12);
+        const divGrossHolding = shares * divPerShareMonth * growthFactor;
+        const monthlyGrossHolding = divGrossHolding;
+        let monthlyInPortCur = monthlyGrossHolding;
         if(cur==='USD' && portCur==='PLN') monthlyInPortCur = monthlyGrossHolding * fx;
         else if(cur==='PLN' && portCur==='USD') monthlyInPortCur = monthlyGrossHolding / fx;
         portfolioDivGross += monthlyInPortCur;
       }
       const monthDivGross = portfolioDivGross;
+      window.divForecastYieldCapped = forecastYieldCapped;
 
       // Podatek — odrębnie PLN i USD (podatek u źródła, kredyt podatkowy, IKE/IKZE)
       let taxOnDiv = 0;
@@ -3239,20 +3343,44 @@ function divFilteredCatalog(){
   });
 }
 
-function divRemoveHolding(idx){
-  const h = window.dividendHoldings[idx];
+function divRemoveHolding(ticker){
+  const h = window.dividendHoldings.find(x=>x.ticker===ticker);
   if(!h) return;
-  if((h.shares||0) > 0){
-    alert('Najpierw sprzedaj wszystkie akcje tej spółki, zanim usuniesz ją z portfela.');
-    return;
+  const shares = h.shares||0;
+  const related = (window.dividendTransactions||[]).filter(t=>t.ticker===ticker);
+  let refund = 0;
+  related.forEach(tx=>{ if(tx.type==='BUY') refund += (tx.totalCost||0); });
+  const hasBuy = related.some(t=>t.type==='BUY');
+  const hasAdd = related.some(t=>t.type==='ADD');
+  let msg = 'Usunąć pozycję '+h.name+' ('+ticker+') i jej '+related.length+' transakcje?';
+  if(hasBuy && refund>0){ msg += ' Zwrocona kwota zakupu do gotowki: '+divFmt(refund); }
+  else if(hasAdd){ msg += ' Pozycja dodana jako "Mam juz te akcje" - gotowka bez zmian.'; }
+  else if(shares>0){ msg += ' Uwaga: usuwasz pozycje z niezerowa liczba akcji.'; }
+  if(!confirm(msg)) return;
+  window.dividendTransactions = (window.dividendTransactions||[]).filter(t=>t.ticker!==ticker);
+  if(hasBuy && refund>0){
+    window.dividendCash.available = (window.dividendCash.available||0) + refund;
+    window.dividendCash.used = Math.max(0, (window.dividendCash.used||0) - refund);
   }
-  if(confirm('Usunąć spółkę '+h.name+' z listy obserwowanych?')){ window.dividendHoldings.splice(idx,1); divRenderHoldings(); divRenderTransactions(); divRenderCash(); divMarkDirty(); }
+  window.dividendHoldings = window.dividendHoldings.filter(x=>x.ticker!==ticker);
+  divRenderHoldings();
+  divRenderTransactions();
+  divRenderCash();
+  divMarkDirty();
 }
 
 function divClearPortfolio(){
-  const hasPositions = window.dividendHoldings.some(h=>(h.shares||0)>0);
-  if(hasPositions){ alert('Najpierw sprzedaj wszystkie pozycje, zanim wyczyścisz portfel.'); return; }
-  if(confirm('Wyczyścić cały portfel dywidendowy?')){ window.dividendHoldings=[]; window.dividendTransactions=[]; window.dividendCash={available:0, used:0, currency:'PLN'}; divRenderHoldings(); divRenderTransactions(); divRenderCash(); divMarkDirty(); }
+  if(window.dividendHoldings.length===0){ alert('Portfel jest już pusty.'); return; }
+  if(!confirm('Wyczyścić cały portfel dywidendowy? To usunie wszystkie pozycje i transakcje.')) return;
+  let refund = 0;
+  (window.dividendTransactions||[]).forEach(tx=>{ if(tx.type==='BUY') refund += (tx.totalCost||0); });
+  window.dividendHoldings=[];
+  window.dividendTransactions=[];
+  if(refund>0){
+    window.dividendCash.available = (window.dividendCash.available||0) + refund;
+    window.dividendCash.used = Math.max(0, (window.dividendCash.used||0) - refund);
+  }
+  divRenderHoldings(); divRenderTransactions(); divRenderCash(); divMarkDirty();
 }
 
 /* ================== ZAKUP AKCJI ================== */
@@ -3501,6 +3629,7 @@ function divOpenSellDialog(ticker){
     '<button class="btn" id="sellConfirmBtn" onclick="divExecuteSell(\''+ticker+'\')">Zatwierdź sprzedaż</button>'+
     '</div>'+
     '</div>';
+  document.body.appendChild(dlg);
   window.dividendSellTicker = ticker;
   divSellCalc();
 }
@@ -4324,23 +4453,40 @@ function divRenderHoldings(){
     const value = priceInPortCur * shares;
     const cost = buyInPortCur * shares;
     const gain = value - cost;
-    // Dywidenda roczna na akcję: stopa (w %) x cena / 100. lastDividend to pojedyncza wypłata (np. kwartalna) — nie traktujemy jej jako rocznej.
-    const divPerShare = (h.currentPrice||0) * ((h.dividendYield||0)/100);
+    const buyPriceZero = (buyInPortCur||0) <= 0;
     const dl = divGetNextDeadline ? divGetNextDeadline(h.ticker) : null;
-    const eligible = shares>0 && (!dl || !h.buyDate || h.buyDate <= dl.date);
-    let gross = eligible ? divPerShare * shares : 0;
+    // Nadchodzące wypłaty z kalendarza (ogłoszone, kolejne 12 miesięcy, buyDate <= lastBuyDate), każda osobno
+    const upcoming = divGetUpcomingDividends(h.ticker, h.buyDate||'');
+    let gross = 0;
+    upcoming.forEach(function(ev){ gross += (ev.amount||0); });
+    gross = gross * shares;
     if(h.currency !== portCur){
       gross = (h.currency==='USD' && portCur==='PLN') ? gross*fx : (h.currency==='PLN' && portCur==='USD' ? gross/fx : gross);
     }
     const net = gross * (1 - taxRate);
-    const buyPriceZero = (buyInPortCur||0) <= 0;
-    totalValue += value; totalCost += cost; totalDivNet += net;
+    if(!buyPriceZero){ totalValue += value; totalCost += cost; totalDivNet += net; }
+    // Szczegóły każdej nadchodzącej wypłaty (ostatni dzień zakupu, dzień wypłaty, brutto, netto) oraz suma
+    const taxRateDisp = taxRate;
+    let upcomingHtml = '';
+    if(upcoming.length){
+      upcomingHtml = '<div style="font-size:.66rem;color:var(--muted);line-height:1.3">';
+      upcoming.forEach(function(ev){
+        const g = (ev.amount||0) * shares;
+        const curConv = (h.currency!==portCur) ? ((h.currency==='USD' && portCur==='PLN') ? g*fx : (h.currency==='PLN' && portCur==='USD') ? g/fx : g) : g;
+        const n = curConv * (1 - taxRateDisp);
+        upcomingHtml += '<div>'+divFormatDateYMD(ev.lastBuyDate||'—')+' → '+divFormatDateYMD(ev.payDate)+': <b>'+divPriceFmt(curConv, portCur)+' brutto / '+divPriceFmt(n, portCur)+' netto</b></div>';
+      });
+      upcomingHtml += '<div style="margin-top:2px"><b>Suma: '+divPriceFmt(gross, portCur)+' brutto / '+divPriceFmt(net, portCur)+' netto</b></div>';
+      upcomingHtml += '</div>';
+    } else {
+      upcomingHtml = '<div style="font-size:.66rem;color:var(--muted)">Brak ogłoszonych wypłat w najbliższych 12 mies.</div>';
+    }
     const tr=document.createElement('tr');
     const canSell = shares > 0;
     const actionBtns = canSell
       ? '<button class="btn-small" onclick="divOpenSellDialog(\''+h.ticker+'\')">Sprzedaj</button> <button class="btn-small secondary" onclick="divOpenBuyDialog(\''+h.ticker+'\')">Dokup</button> <button class="btn-small" onclick="divEditPosition(\''+h.ticker+'\')">Edytuj</button>'
       : '<button class="btn-small" onclick="divOpenBuyDialog(\''+h.ticker+'\')">Kup</button> <button class="btn-small" onclick="divEditPosition(\''+h.ticker+'\')">Edytuj</button>';
-    const removeBtn = canSell ? '' : '<button class="btn-small secondary" onclick="divRemoveHolding('+i+')">Usuń</button>';
+    const removeBtn = '<button class="btn-small secondary" onclick="divRemoveHolding(\''+h.ticker+'\')">Usuñ</button>';
     const dlTxt = dl ? dl.date : '—';
     tr.innerHTML =
       '<td data-label="Spółka"><strong>'+h.name+'</strong></td>'+
@@ -4354,6 +4500,7 @@ function divRenderHoldings(){
       '<td style="color:'+(buyPriceZero?'#94a3b8':(gain>=0?'#10b981':'#f87171'))+';">'+(buyPriceZero?'—':(gain>=0?'+':'')+divPriceFmt(gain, portCur))+'</td>'+
       '<td data-label="Najbliższy termin">'+dlTxt+'</td>'+
       '<td data-label="Dywidenda netto">'+divPriceFmt(net, portCur)+'</td>'+
+      '<td data-label="Nadchodzące wypłaty">'+upcomingHtml+'</td>'+
       '<td data-label="Akcje">'+actionBtns+removeBtn+'</td>';
     body.appendChild(tr);
   });
@@ -4640,7 +4787,8 @@ function divRunSimulation(){
     '<div class="kpi"><div class="lbl">Wartość portfela (po inflacji)</div><div class="val">'+divFmt(base.res.real)+'</div></div>'+
     '<div class="kpi"><div class="lbl">Suma wpłat własnych</div><div class="val">'+divFmt(base.res.contrib)+'</div></div>'+
     '<div class="kpi"><div class="lbl">Podatki i opłaty (portfel)</div><div class="val">'+divFmt(base.res.taxes)+'</div></div>'+
-    '<div class="kpi"><div class="lbl">Dochód mies. z dywidend netto</div><div class="val">'+divFmt(divMonthly)+'</div></div>';
+    '<div class="kpi"><div class="lbl">Dochód mies. z dywidend netto</div><div class="val">'+divFmt(divMonthly)+'</div></div>' +
+    (window.divForecastYieldCapped ? '<div class="kpi warn"><div class="lbl">Uwaga: limit stopy dywidendy w prognozie</div><div class="val">Zastosowano maks. '+$('divMaxYieldForecast').value+'% od 2. roku</div></div>' : '');
 
   // Tabela roczna — bazowy scenariusz
   const tbody=$('divAnnualTable'); tbody.innerHTML='';
@@ -4690,7 +4838,7 @@ function divRenderCatalog(){
       '<td>'+c.sector+'</td>'+
       '<td>'+c.market+'</td>'+
       '<td>'+c.currency+'</td>'+
-      '<td>'+(c.dividendYield != null && isFinite(c.dividendYield) ? c.dividendYield.toFixed(2) : '—')+'%</td>'+
+      '<td>'+(c.price != null && c.price>0 ? (divGetDividend12m(c.ticker, '', null) / c.price * 100).toFixed(2) : '—')+'%</td>'+
       '<td>'+c.consecutiveYears+'</td>'+
       '<td>'+(c.price != null ? divPriceFmt(c.price, c.currency) : '—')+'</td>'+
       '<td style="font-size:.65rem">'+c.source+'</td>'+
