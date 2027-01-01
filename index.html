@@ -2398,14 +2398,27 @@ function dividendPortfolioCalc(){
   const cashAvailable = window.dividendCash.available || 0;
   const cashUsed = window.dividendCash.used || 0;
 
+  // Punkt startowy wpłaconego kapitału = koszt pozycji z ceną > 0 + dostępna gotówka
+  let totalContrib = 0;
+  holdings.forEach(function(h) {
+    if ((h.buyPrice || 0) > 0) {
+      const cur = h.currency || 'PLN';
+      const fxm = (cur === portCur) ? 1 : (cur === 'USD' && portCur === 'PLN') ? fx : (cur === 'PLN' && portCur === 'USD') ? (1 / fx) : 1;
+      totalContrib += (h.buyPrice || 0) * (h.shares || 0) * fxm;
+    }
+  });
+  totalContrib += (window.dividendCash.available || 0);
+  // Tylko gdy nie ma pozycji ani gotówki, użyj pola "Kapitał startowy"
+  if (totalContrib === 0) {
+    totalContrib = startCapital;
+  }
+  
   let portfolioValue = holdingsMarketValue + cashAvailable;
   let cash = cashAvailable;
   if (portfolioValue <= 0) {
-    // Punkt startowy = kapitał startowy tylko gdy portfel jest pusty i nie ma gotówki (pieniądze nie są liczona dwa razy)
-    portfolioValue = startCapital;
-    cash = startCapital;
+    portfolioValue = totalContrib;
+    cash = totalContrib;
   }
-  let totalContrib = 0; // wkłady modułu dywidendowego (dopłaty), bez kapitału startowego
   let totalTaxes = 0;
   let totalDivGross = 0;
   let totalDivNet = 0;
@@ -2621,24 +2634,23 @@ function recalc(){
   const goldRealRet = num('goldRealRet')/100;
   if(useGold) goldBal *= 0.96;
 
-  // Wpłacony kapitał startowy: wpłaty gotówki (transakcje DEPOSIT) + koszt pozycji "Mam już te akcje".
+  // Punkt startowy wpłaconego kapitału = koszt pozycji z ceną > 0 + dostępna gotówka (w walucie portfela)
   let totalContrib = 0;
-  try {
-    (window.dividendTransactions || []).forEach(function(t) { if (t.type === 'DEPOSIT') totalContrib += Number(t.totalCost || 0); });
-  } catch (e) {}
   const portCur = $('divPortfolioCurrency') ? $('divPortfolioCurrency').value : 'PLN';
   const fxRate = getFxRate();
   (window.dividendHoldings || []).forEach(function(h) {
-    if ((h.mode || '') === 'mam') {
+    if ((h.buyPrice || 0) > 0) {
       const cur = h.currency || 'PLN';
       const fx = (cur === portCur) ? 1 : (cur === 'USD' && portCur === 'PLN') ? fxRate : (cur === 'PLN' && portCur === 'USD') ? (1 / fxRate) : 1;
       totalContrib += (h.buyPrice || 0) * (h.shares || 0) * fx;
     }
   });
-  const portfolioEmpty = !(window.dividendHoldings || []).some(function(h) { return (h.shares || 0) > 0; });
-  if (portfolioEmpty && (window.dividendCash.available || 0) <= 0) {
-    totalContrib += numDef('divStartCapital', numDef('divStartCapital2', 0)); // kapitał startowy jako punkt startowy (nie liczony dwa razy)
+  totalContrib += (window.dividendCash.available || 0);
+  // Tylko gdy nie ma pozycji ani gotówki, użyj pola "Kapitał startowy"
+  if (totalContrib === 0) {
+    totalContrib += numDef('divStartCapital', numDef('divStartCapital2', 0));
   }
+  // Nie dodajemy osobno transakcji DEPOSIT (unikamy podwójnego liczenia – pozycje już odzwierciedlają wkład)
   let totalTaxesAndFees = (useIKE ? num('ikeStart')*ikeFx : 0) + (useGold ? num('goldStart')*0.04 : 0) + divRes.taxes;
   let totalIkzeTaxRefund = 0; // suma zwrotów PIT z IKZE (doliczana do kapitału)
 
@@ -3370,17 +3382,12 @@ function divRemoveHolding(ticker){
 }
 
 function divClearPortfolio(){
-  if(window.dividendHoldings.length===0){ alert('Portfel jest już pusty.'); return; }
-  if(!confirm('Wyczyścić cały portfel dywidendowy? To usunie wszystkie pozycje i transakcje.')) return;
-  let refund = 0;
-  (window.dividendTransactions||[]).forEach(tx=>{ if(tx.type==='BUY') refund += (tx.totalCost||0); });
+  if(!confirm('Wyczyścić cały portfel dywidendowy? To usunie wszystkie pozycje, transakcje i gotówkę bez przywracania wartości domyślnych.')) return;
   window.dividendHoldings=[];
   window.dividendTransactions=[];
-  if(refund>0){
-    window.dividendCash.available = (window.dividendCash.available||0) + refund;
-    window.dividendCash.used = Math.max(0, (window.dividendCash.used||0) - refund);
-  }
+  window.dividendCash={available:0, used:0};
   divRenderHoldings(); divRenderTransactions(); divRenderCash(); divMarkDirty();
+  recalc();
 }
 
 /* ================== ZAKUP AKCJI ================== */
