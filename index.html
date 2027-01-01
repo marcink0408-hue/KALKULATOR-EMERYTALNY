@@ -687,6 +687,26 @@ function init() {
   if (_appInitialized) return;
   _appInitialized = true;
 
+  // Przywróć zapisany stan głównej strony PRZED pierwszym recalc()
+  try {
+    const saved = localStorage.getItem('kalkulator_last_state');
+    if (saved) {
+      const s = JSON.parse(saved);
+      if (s) applyState(s);
+    }
+  } catch (e) { console.warn('Błąd przywracania stanu głównej strony:', e.message); }
+
+  // Ustaw klasy "checked" na kartach zgodnie z checkboxami
+  ALL_CHECKS.forEach(function(id){
+    const card = $('card-'+id);
+    if (card) {
+      if (chk(id)) card.classList.add('checked');
+      else card.classList.remove('checked');
+    }
+  });
+  updateBondInfo();
+  recalc();
+
   // 1. Inicjalizacja Firebase (nie blokuje jeśli SDK niedostępne)
   try { initFirebase(); } catch (e) { console.warn('initFirebase błąd:', e.message); }
 
@@ -2677,6 +2697,9 @@ function recalc(){
   $('oki25Status').innerHTML = 'Limit OKI25 (obligacje): <strong style="color:'+(oki25End>25000?'#f87171':'#34d399')+'">'+fmt(oki25End)+' / 25 000 zł</strong>';
   $('oki100Status').innerHTML = 'Limit OKI100 (łącznie OKI): <strong style="color:'+(oki100End>100000?'#f87171':'#34d399')+'">'+fmt(oki100End)+' / 100 000 zł</strong>';
 
+  // Zapisz stan głównej strony przy każdej zmianie (instrumenty + wartości pól)
+  try { localStorage.setItem('kalkulator_last_state', JSON.stringify(collectState())); } catch (e) { console.warn('Błąd zapisu stanu głównej strony:', e.message); }
+
   drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit);
 
   return {finalNom, finalReal, totalPension, totalContrib, totalTaxesAndFees, netProfit, monthlyPrivateReal, totalIkzeTaxRefund, dividendMonthlyNet: divRes.monthlyDivNet, dividendNom: divRes.nom, dividendAnnual: divRes.annual};
@@ -2685,6 +2708,11 @@ function recalc(){
 /* === WYKRES LINIOWY === */
 function drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit) {
   const ctx = document.getElementById('mainChart').getContext('2d');
+  if (typeof Chart === 'undefined') {
+    // Chart.js nie jest jeszcze dostępny – spróbuj ponownie po jego załadowaniu
+    setTimeout(function(){ drawChart(labels, cContrib, cNomTotal, cRealTotal, cNetProfit); }, 150);
+    return;
+  }
   if (chartObj) chartObj.destroy();
 
   // Ustal zakres prawej osi (zysk/strata), żeby zawsze pokazywała ujemne wartości
@@ -3001,6 +3029,7 @@ async function divLoadData(){
     safeRender(divRenderTransactions);
     const el=$('divSyncStatus'); if(el) el.textContent='📡 Dane załadowane z data/dividends.json ('+window.dividendCatalog.length+' spółek)';
     divPopulateRealDataPanel();
+    try{ recalc(); }catch(e){ console.warn('recalc po divLoadData:', e.message); }
   }catch(e){
     console.warn('Błąd ładowania danych dywidendowych:', e.message);
     const el=$('divSyncStatus'); if(el) el.textContent='📡 Błąd ładowania danych: '+e.message;
@@ -3011,6 +3040,7 @@ async function divLoadData(){
     safeRender(divRenderCash);
     safeRender(divRenderCalendar);
     safeRender(divRenderTransactions);
+    try{ recalc(); }catch(e){ console.warn('recalc po divLoadData (błąd):', e.message); }
   }
 }
 
@@ -3525,7 +3555,7 @@ function divAddCashDialog(){
     '<div class="div-grid" style="font-size:.72rem;margin:8px 0">'+
     '<div class="div-field"><label>Kwota zasilenia</label><input type="number" id="cashAmount" step="0.01" min="0" value="0" oninput="divAddCashCalc()"></div>'+
     '<div class="div-field"><label>Waluta</label><select id="cashCurrency" onchange="divAddCashCalc()" style="width:100%"><option value="PLN">PLN</option><option value="USD">USD</option></select></div>'+
-    '<div class="div-field"><label>' + ( cashCurrency!==portCur ? 'Kurs '+cashCurrency+'/'+portCur : 'Kurs '+cashCurrency+'/'+portCur) + '</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
+    '<div class="div-field"><label id="cashFxLabel">Kurs</label><span style="color:var(--text)">'+fx.toFixed(4)+'</span></div>'+
     '</div>'+
     '<div class="div-grid" style="margin-top:8px;font-size:.72rem;color:var(--muted)">'+
     '<div class="div-field"><label>Kwota w walucie portfela</label><span id="cashConverted" style="color:var(--text);font-weight:600">—</span></div>'+
@@ -3561,6 +3591,14 @@ function divAddCashCalc(){
   set('cashConverted', converted);
   set('cashBefore', cashAvail);
   set('cashAfter', cashAvail + converted);
+  // Ustaw etykietę i wartość kursu na podstawie wybranej waluty i waluty portfela
+  const fxLabel=$('cashFxLabel'), fxValue=$('cashFxValue');
+  if(fxLabel && fxValue){
+    if(cur===portCur){ fxLabel.textContent='Kurs ('+cur+'/'+portCur+') = 1,0000'; fxValue.textContent='1,0000'; }
+    else if(cur==='USD' && portCur==='PLN'){ fxLabel.textContent='Kurs USD/PLN'; fxValue.textContent=fx.toFixed(4); }
+    else if(cur==='PLN' && portCur==='USD'){ fxLabel.textContent='Kurs PLN/USD'; fxValue.textContent=fx.toFixed(4); }
+    else { fxLabel.textContent='Kurs'; fxValue.textContent=fx.toFixed(4); }
+  }
 }
 
 function divExecuteAddCash(){
