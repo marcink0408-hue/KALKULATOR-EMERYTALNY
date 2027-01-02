@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2027-01-01T16:30:24.457211Z",
+  "updatedAt": "2027-01-02T15:13:59.012715Z",
   "counts": {
     "companies": 213,
     "gpw": 128,
@@ -8,15 +8,15 @@
   },
   "fx": {
     "USDPLN": 4.203,
-    "EURPLN": 4.4317,
-    "updatedAt": "2027-01-01T16:30:24.457211Z"
+    "EURPLN": 4.4313,
+    "updatedAt": "2027-01-02T15:13:59.012715Z"
   },
   "sources": [
     {
       "name": "Yahoo Finance (spółki)",
       "market": "GPW+USA",
       "status": "OK",
-      "fetchedAt": "2027-01-01T16:30:24.457211Z",
+      "fetchedAt": "2027-01-02T15:13:59.012715Z",
       "count": 213,
       "errors": 0,
       "error": null
@@ -25,7 +25,7 @@
       "name": "Yahoo Finance (kursy)",
       "market": "FX",
       "status": "OK",
-      "fetchedAt": "2027-01-01T16:30:24.457211Z",
+      "fetchedAt": "2027-01-02T15:13:59.012715Z",
       "count": 2,
       "error": null
     }
@@ -21326,28 +21326,28 @@
       "currency": "PLN",
       "sector": "Consumer Cyclical",
       "price": 8.14,
-      "dividendYield": 7.6221,
+      "dividendYield": 7.6214,
       "consecutiveYears": 3,
       "dividendHistory": [
         {
           "date": "2011-01-12",
-          "amount": 0.075339
+          "amount": 0.075332
         },
         {
           "date": "2024-12-19",
-          "amount": 0.310219
+          "amount": 0.310191
         },
         {
           "date": "2025-12-18",
-          "amount": 0.310219
+          "amount": 0.310191
         },
         {
           "date": "2026-12-18",
-          "amount": 0.310219
+          "amount": 0.310191
         }
       ],
       "dividendGrowth": 0.0,
-      "lastDividend": 0.310219,
+      "lastDividend": 0.310191,
       "error": null,
       "source": "kalendarz"
     },
@@ -31326,48 +31326,48 @@
       "currency": "PLN",
       "sector": "Consumer Defensive",
       "price": 22.8,
-      "dividendYield": 29.1559,
+      "dividendYield": 29.1533,
       "consecutiveYears": 2,
       "dividendHistory": [
         {
           "date": "2017-09-19",
-          "amount": 0.221585
+          "amount": 0.221565
         },
         {
           "date": "2018-09-06",
-          "amount": 1.506778
+          "amount": 1.506642
         },
         {
           "date": "2019-08-21",
-          "amount": 1.994265
+          "amount": 1.994085
         },
         {
           "date": "2020-08-20",
-          "amount": 0.797706
+          "amount": 0.797634
         },
         {
           "date": "2021-05-26",
-          "amount": 2.747654
+          "amount": 2.747406
         },
         {
           "date": "2021-11-22",
-          "amount": 0.709072
+          "amount": 0.709008
         },
         {
           "date": "2025-05-28",
-          "amount": 2.791971
+          "amount": 2.791719
         },
         {
           "date": "2025-11-19",
-          "amount": 1.551095
+          "amount": 1.550955
         },
         {
           "date": "2026-05-20",
-          "amount": 2.304484
+          "amount": 2.304276
         }
       ],
       "dividendGrowth": -0.4694,
-      "lastDividend": 2.304484,
+      "lastDividend": 2.304276,
       "error": null,
       "source": "kalendarz"
     },
@@ -35530,76 +35530,76 @@
       "currency": "PLN",
       "sector": "Healthcare",
       "price": 1140.0,
-      "dividendYield": 6.7447,
+      "dividendYield": 6.7441,
       "consecutiveYears": 15,
       "dividendHistory": [
         {
           "date": "2012-07-10",
-          "amount": 6.647551
+          "amount": 6.64695
         },
         {
           "date": "2013-07-05",
-          "amount": 7.135037
+          "amount": 7.134393
         },
         {
           "date": "2014-07-07",
-          "amount": 9.30657
+          "amount": 9.30573
         },
         {
           "date": "2015-06-22",
-          "amount": 9.749741
+          "amount": 9.74886
         },
         {
           "date": "2015-08-24",
-          "amount": 11.07925
+          "amount": 11.078251
         },
         {
           "date": "2016-07-11",
-          "amount": 11.744006
+          "amount": 11.742946
         },
         {
           "date": "2017-07-18",
-          "amount": 12.187176
+          "amount": 12.186075
         },
         {
           "date": "2018-07-17",
-          "amount": 12.851931
+          "amount": 12.850771
         },
         {
           "date": "2019-07-16",
-          "amount": 14.181441
+          "amount": 14.18016
         },
         {
           "date": "2020-07-21",
-          "amount": 18.834726
+          "amount": 18.833025
         },
         {
           "date": "2021-07-20",
-          "amount": 22.1585
+          "amount": 22.156502
         },
         {
           "date": "2022-07-19",
-          "amount": 24.950472
+          "amount": 24.948221
         },
         {
           "date": "2023-07-18",
-          "amount": 29.249222
+          "amount": 29.24658
         },
         {
           "date": "2024-07-23",
-          "amount": 33.23775
+          "amount": 33.234753
         },
         {
           "date": "2025-07-22",
-          "amount": 36.561527
+          "amount": 36.558228
         },
         {
           "date": "2026-07-21",
-          "amount": 40.328472
+          "amount": 40.324833
         }
       ],
       "dividendGrowth": 0.103,
-      "lastDividend": 40.328472,
+      "lastDividend": 40.324833,
       "error": null,
       "source": "kalendarz"
     },
@@ -47114,20 +47114,20 @@
       "currency": "PLN",
       "sector": "Consumer Defensive",
       "price": 49.1,
-      "dividendYield": 1.4261,
+      "dividendYield": 1.426,
       "consecutiveYears": 2,
       "dividendHistory": [
         {
           "date": "2025-03-18",
-          "amount": 0.274765
+          "amount": 0.274741
         },
         {
           "date": "2026-03-17",
-          "amount": 0.425443
+          "amount": 0.425405
         }
       ],
       "dividendGrowth": 0.5484,
-      "lastDividend": 0.425443,
+      "lastDividend": 0.425405,
       "error": null,
       "source": "kalendarz"
     },
@@ -52654,64 +52654,64 @@
       "currency": "PLN",
       "sector": "Financial Services",
       "price": 47.775,
-      "dividendYield": 3.4044,
+      "dividendYield": 3.4041,
       "consecutiveYears": 6,
       "dividendHistory": [
         {
           "date": "2019-10-30",
-          "amount": 0.424703
+          "amount": 0.424665
         },
         {
           "date": "2021-04-30",
-          "amount": 0.121872
+          "amount": 0.121861
         },
         {
           "date": "2021-10-29",
-          "amount": 0.214937
+          "amount": 0.214918
         },
         {
           "date": "2022-04-28",
-          "amount": 0.228233
+          "amount": 0.228212
         },
         {
           "date": "2022-10-28",
-          "amount": 0.258368
+          "amount": 0.258345
         },
         {
           "date": "2023-04-27",
-          "amount": 0.263686
+          "amount": 0.263662
         },
         {
           "date": "2023-10-31",
-          "amount": 0.358968
+          "amount": 0.358935
         },
         {
           "date": "2024-04-29",
-          "amount": 0.421011
+          "amount": 0.420974
         },
         {
           "date": "2024-10-30",
-          "amount": 0.44317
+          "amount": 0.44313
         },
         {
           "date": "2025-04-29",
-          "amount": 0.487487
+          "amount": 0.487443
         },
         {
           "date": "2025-10-30",
-          "amount": 0.509645
+          "amount": 0.509599
         },
         {
           "date": "2026-04-30",
-          "amount": 0.553963
+          "amount": 0.553913
         },
         {
           "date": "2026-10-29",
-          "amount": 0.562826
+          "amount": 0.562775
         }
       ],
       "dividendGrowth": 0.12,
-      "lastDividend": 0.562826,
+      "lastDividend": 0.562775,
       "error": null,
       "source": "kalendarz"
     },
@@ -60190,84 +60190,84 @@
       "currency": "PLN",
       "sector": "Financial Services",
       "price": 368.5,
-      "dividendYield": 7.3991,
+      "dividendYield": 7.3984,
       "consecutiveYears": 6,
       "dividendHistory": [
         {
           "date": "2009-05-18",
-          "amount": 5.5553
+          "amount": 5.554799
         },
         {
           "date": "2010-05-24",
-          "amount": 6.666359
+          "amount": 6.665757
         },
         {
           "date": "2011-05-23",
-          "amount": 4.911773
+          "amount": 4.91133
         },
         {
           "date": "2013-05-20",
-          "amount": 1.999907
+          "amount": 1.999726
         },
         {
           "date": "2014-05-19",
-          "amount": 2.222121
+          "amount": 2.22192
         },
         {
           "date": "2015-05-18",
-          "amount": 2.666545
+          "amount": 2.666304
         },
         {
           "date": "2016-04-18",
-          "amount": 2.666545
+          "amount": 2.666304
         },
         {
           "date": "2018-04-23",
-          "amount": 1.418144
+          "amount": 1.418016
         },
         {
           "date": "2019-04-23",
-          "amount": 1.196559
+          "amount": 1.196451
         },
         {
           "date": "2021-04-19",
-          "amount": 0.531804
+          "amount": 0.531756
         },
         {
           "date": "2022-04-19",
-          "amount": 2.384255
+          "amount": 2.384039
         },
         {
           "date": "2023-04-24",
-          "amount": 4.374975
+          "amount": 4.374579
         },
         {
           "date": "2024-04-22",
-          "amount": 7.989912
+          "amount": 7.989191
         },
         {
           "date": "2024-11-18",
-          "amount": 4.104197
+          "amount": 4.103827
         },
         {
           "date": "2025-04-22",
-          "amount": 6.542962
+          "amount": 6.542372
         },
         {
           "date": "2025-11-24",
-          "amount": 6.329354
+          "amount": 6.328783
         },
         {
           "date": "2026-04-20",
-          "amount": 7.62607
+          "amount": 7.625381
         },
         {
           "date": "2026-11-23",
-          "amount": 13.310169
+          "amount": 13.308968
         }
       ],
       "dividendGrowth": 0.6265,
-      "lastDividend": 13.310169,
+      "lastDividend": 13.308968,
       "error": null,
       "source": "kalendarz"
     },
@@ -64422,16 +64422,16 @@
       "currency": "PLN",
       "sector": "Consumer Defensive",
       "price": 31.5,
-      "dividendYield": 1.6883,
+      "dividendYield": 1.6881,
       "consecutiveYears": 1,
       "dividendHistory": [
         {
           "date": "2026-07-24",
-          "amount": 0.531804
+          "amount": 0.531756
         }
       ],
       "dividendGrowth": null,
-      "lastDividend": 0.531804,
+      "lastDividend": 0.531756,
       "error": null,
       "source": "kalendarz"
     },
